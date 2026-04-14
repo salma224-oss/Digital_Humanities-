@@ -1,24 +1,435 @@
 """
-Placeholder Graph Service - Phase 2
+Graph Service - Neo4j Knowledge Graph
+Phase 2: CRUD operations for the knowledge graph
+
+Manages nodes (entities) and edges (relations) in Neo4j.
 """
-from typing import List, Dict, Any
+
+import uuid
+from typing import List, Dict, Any, Optional
+from dataclasses import dataclass
+import logging
+
+from neo4j import AsyncGraphDatabase, AsyncDriver
+from neo4j.exceptions import ServiceUnavailable, ConstraintError
+
+from app.models.schemas import Entity, Relation, KnowledgeGraph, GraphNode, GraphEdge
+
+logger = logging.getLogger(__name__)
 
 
-async def init_graph():
-    """Initialise la connexion Neo4j."""
-    pass
+@dataclass
+class GraphConfig:
+    """Configuration for Neo4j connection."""
+    uri: str = "bolt://localhost:7687"
+    user: str = "neo4j"
+    password: str = "temporal_atlas"
+    database: str = "neo4j"
+    max_connection_lifetime: int = 3600
+    max_connection_pool_size: int = 50
 
 
-async def add_entities(entities: List[Dict[str, Any]], session_id: str):
-    """Ajoute des entités au graphe."""
-    pass
+class GraphService:
+    """
+    Neo4j knowledge graph service.
+    
+    Provides CRUD operations for:
+    - Nodes: Entities (PER, LOC, ORG, EVT, DATE)
+    - Edges: Relations between entities
+    """
+
+    def __init__(self, config: Optional[GraphConfig] = None):
+        self.config = config or GraphConfig()
+        self._driver: Optional[AsyncDriver] = None
+        self._initialized = False
+
+    async def initialize(self) -> None:
+        """Initialize the Neo4j connection."""
+        if self._initialized:
+            return
+
+        logger.info("Initializing Graph service...")
+        
+        self._driver = AsyncGraphDatabase.driver(
+            self.config.uri,
+            auth=(self.config.user, self.config.password),
+            max_connection_lifetime=self.config.max_connection_lifetime,
+            max_connection_pool_size=self.config.max_connection_pool_size
+        )
+        
+        # Verify connection
+        try:
+            async with self._driver.session(database=self.config.database) as session:
+                await session.run("RETURN 1")
+            logger.info("Neo4j connection verified")
+        except Exception as e:
+            logger.warning(f"Neo4j connection test failed: {e}")
+        
+        # Create constraints
+        await self._create_constraints()
+
+        self._initialized = True
+        logger.info("Graph service initialized")
+
+    async def _create_constraints(self) -> None:
+        """Create Neo4j constraints and indexes."""
+        constraints = [
+            "CREATE CONSTRAINT entity_unique IF NOT EXISTS FOR (e:Entity) REQUIRE (e.id, e.sessionId) IS UNIQUE",
+            "CREATE CONSTRAINT session_unique IF NOT EXISTS FOR (s:Session) REQUIRE s.id IS UNIQUE",
+        ]
+        
+        indexes = [
+            "CREATE INDEX entity_type IF NOT EXISTS FOR (e:Entity) ON (e.type)",
+            "CREATE INDEX entity_normalized IF NOT EXISTS FOR (e:Entity) ON (e.normalizedName)",
+            "CREATE INDEX entity_session IF NOT EXISTS FOR (e:Entity) ON (e.sessionId)",
+            "CREATE INDEX entity_date IF NOT EXISTS FOR (e:Entity) ON (e.date)",
+        ]
+        
+        try:
+            async with self._driver.session(database=self.config.database) as session:
+                for constraint in constraints:
+                    try:
+                        await session.run(constraint)
+                    except ConstraintError:
+                        pass  # Already exists
+                
+                for index in indexes:
+                    try:
+                        await session.run(index)
+                    except Exception:
+                        pass  # Already exists or not supported
+                        
+            logger.info("Neo4j constraints and indexes created")
+        except Exception as e:
+            logger.warning(f"Failed to create constraints: {e}")
+
+    async def close(self) -> None:
+        """Close the Neo4j connection."""
+        if self._driver:
+            await self._driver.close()
+            self._initialized = False
+
+    # ===============================
+    # SESSION OPERATIONS
+    # ===============================
+
+    async def create_session(self, session_id: str, name: str = "Untitled") -> bool:
+        """Create a new session node."""
+        query = """
+        MERGE (s:Session {id: $sessionId})
+        SET s.name = $name, s.createdAt = datetime()
+        RETURN s
+        """
+        
+        async with self._driver.session(database=self.config.database) as session:
+            result = await session.run(query, sessionId=session_id, name=name)
+            record = await result.single()
+            return record is not None
+
+    async def delete_session(self, session_id: str) -> bool:
+        """Delete a session and all its entities/relations."""
+        query = """
+        MATCH (s:Session {id: $sessionId})
+        OPTIONAL MATCH (s)-[:CONTAINS]->(e:Entity {sessionId: $sessionId})
+        OPTIONAL MATCH (e)-[r]-()
+        DETACH DELETE e, r
+        DELETE s
+        RETURN count(s) as deleted
+        """
+        
+        async with self._driver.session(database=self.config.database) as session:
+            result = await session.run(query, sessionId=session_id)
+            record = await result.single()
+            return record and record.get('deleted', 0) >= 0
+
+    # ===============================
+    # ENTITY OPERATIONS
+    # ===============================
+
+    async def add_entity(self, entity: Entity) -> bool:
+        """Add a single entity to the graph."""
+        query = """
+        MERGE (e:Entity {id: $id, sessionId: $sessionId})
+        SET e.name = $name,
+            e.type = $type,
+            e.normalizedName = $normalizedName,
+            e.confidence = $confidence,
+            e.startPos = $startPos,
+            e.endPos = $endPos,
+            e.context = $context,
+            e.date = $date,
+            e.latitude = $latitude,
+            e.longitude = $longitude,
+            e.countryCode = $countryCode
+        WITH e
+        MATCH (s:Session {id: $sessionId})
+        MERGE (s)-[:CONTAINS]->(e)
+        RETURN e.id
+        """
+        
+        async with self._driver.session(database=self.config.database) as session:
+            await session.run(query, **{
+                "id": entity.id,
+                "sessionId": entity.id.split("_entity_")[0] if "_entity_" in entity.id else "default",
+                "name": entity.name,
+                "type": entity.type.value if hasattr(entity.type, 'value') else entity.type,
+                "normalizedName": entity.normalized_name or "",
+                "confidence": entity.confidence,
+                "startPos": entity.start_pos,
+                "endPos": entity.end_pos,
+                "context": entity.context,
+                "date": entity.date_iso or "",
+                "latitude": entity.latitude,
+                "longitude": entity.longitude,
+                "countryCode": entity.country_code or ""
+            })
+            return True
+
+    async def add_entities_batch(self, entities: List[Entity], session_id: str) -> int:
+        """Add multiple entities in a batch for performance."""
+        if not entities:
+            return 0
+        
+        # Create session if needed
+        await self.create_session(session_id)
+        
+        # Batch insert
+        query = """
+        UNWIND $entities AS entity
+        MERGE (e:Entity {id: entity.id, sessionId: $sessionId})
+        SET e.name = entity.name,
+            e.type = entity.type,
+            e.normalizedName = entity.normalizedName,
+            e.confidence = entity.confidence,
+            e.startPos = entity.startPos,
+            e.endPos = entity.endPos,
+            e.context = entity.context,
+            e.date = entity.date,
+            e.latitude = entity.latitude,
+            e.longitude = entity.longitude,
+            e.countryCode = entity.countryCode
+        WITH e, entity
+        MATCH (s:Session {id: $sessionId})
+        MERGE (s)-[:CONTAINS]->(e)
+        RETURN count(e) as count
+        """
+        
+        entities_data = []
+        for e in entities:
+            entities_data.append({
+                "id": e.id,
+                "name": e.name,
+                "type": e.type.value if hasattr(e.type, 'value') else e.type,
+                "normalizedName": e.normalized_name or "",
+                "confidence": e.confidence,
+                "startPos": e.start_pos,
+                "endPos": e.end_pos,
+                "context": e.context,
+                "date": e.date_iso or "",
+                "latitude": e.latitude,
+                "longitude": e.longitude,
+                "countryCode": e.country_code or ""
+            })
+        
+        async with self._driver.session(database=self.config.database) as session:
+            result = await session.run(query, entities=entities_data, sessionId=session_id)
+            record = await result.single()
+            return record.get('count', 0) if record else 0
+
+    async def get_entities(self, session_id: str) -> List[Entity]:
+        """Get all entities for a session."""
+        query = """
+        MATCH (s:Session {id: $sessionId})-[:CONTAINS]->(e:Entity)
+        RETURN e
+        ORDER BY e.startPos
+        """
+        
+        entities = []
+        async with self._driver.session(database=self.config.database) as session:
+            result = await session.run(query, sessionId=session_id)
+            async for record in result:
+                e = record.get('e')
+                if e:
+                    entities.append(Entity(
+                        id=e.get('id', ''),
+                        name=e.get('name', ''),
+                        type=e.get('type', 'LOC'),
+                        confidence=e.get('confidence', 0.8),
+                        start_pos=e.get('startPos', 0),
+                        end_pos=e.get('endPos', 0),
+                        context=e.get('context', ''),
+                        normalized_name=e.get('normalizedName'),
+                        date_iso=e.get('date') if e.get('date') else None,
+                        latitude=e.get('latitude'),
+                        longitude=e.get('longitude'),
+                        country_code=e.get('countryCode')
+                    ))
+        
+        return entities
+
+    # ===============================
+    # RELATION OPERATIONS
+    # ===============================
+
+    async def add_relation(self, relation: Relation) -> bool:
+        """Add a single relation to the graph."""
+        session_id = relation.id.split("_rel_")[0] if "_rel_" in relation.id else "default"
+        
+        query = """
+        MATCH (source:Entity {id: $sourceId, sessionId: $sessionId})
+        MATCH (target:Entity {id: $targetId, sessionId: $sessionId})
+        CALL apoc.create.relationship(source, $type, {
+            id: $id,
+            confidence: $confidence,
+            source: $extractionMethod
+        }, target) YIELD rel
+        RETURN rel
+        """
+        
+        # Find entities by name if IDs not available
+        source_id = f"{session_id}_entity_{hash(relation.source_name) % 1000}"
+        target_id = f"{session_id}_entity_{hash(relation.target_name) % 1000}"
+        
+        async with self._driver.session(database=self.config.database) as session:
+            # Try to find entities by name
+            find_query = """
+            MATCH (e:Entity {sessionId: $sessionId})
+            WHERE toLower(e.normalizedName) CONTAINS toLower($name)
+               OR toLower(e.name) CONTAINS toLower($name)
+            RETURN e.id LIMIT 1
+            """
+            
+            source_result = await session.run(find_query, sessionId=session_id, name=relation.source_name)
+            source_record = await source_result.single()
+            if source_record:
+                source_id = source_record['e.id']
+            
+            target_result = await session.run(find_query, sessionId=session_id, name=relation.target_name)
+            target_record = await target_result.single()
+            if target_record:
+                target_id = target_record['e.id']
+            
+            # Create relation
+            try:
+                create_query = """
+                MATCH (source:Entity {id: $sourceId, sessionId: $sessionId})
+                MATCH (target:Entity {id: $targetId, sessionId: $sessionId})
+                CREATE (source)-[r:RELATES_TO {
+                    id: $id,
+                    type: $type,
+                    confidence: $confidence,
+                    source: $extractionMethod,
+                    sessionId: $sessionId
+                }]->(target)
+                RETURN r
+                """
+                
+                await session.run(create_query,
+                    sourceId=source_id,
+                    targetId=target_id,
+                    id=relation.id,
+                    type=relation.relation_type,
+                    confidence=relation.confidence,
+                    extractionMethod=relation.extraction_method,
+                    sessionId=session_id
+                )
+                return True
+            except Exception as e:
+                logger.warning(f"Failed to create relation: {e}")
+                return False
+
+    async def add_relations_batch(self, relations: List[Relation], session_id: str) -> int:
+        """Add multiple relations in a batch."""
+        if not relations:
+            return 0
+        
+        count = 0
+        for rel in relations:
+            if await self.add_relation(rel):
+                count += 1
+        
+        return count
+
+    # ===============================
+    # GRAPH EXPORT
+    # ===============================
+
+    async def get_graph(self, session_id: str) -> KnowledgeGraph:
+        """Get the complete knowledge graph for a session."""
+        query = """
+        MATCH (s:Session {id: $sessionId})-[:CONTAINS]->(e:Entity)
+        OPTIONAL MATCH (e)-[r]->(other)
+        WHERE other.sessionId = $sessionId
+        RETURN e, collect({
+            targetId: other.id,
+            targetName: other.name,
+            targetType: other.type,
+            relationType: type(r),
+            confidence: r.confidence
+        }) as relations
+        """
+        
+        nodes = []
+        edges = []
+        node_ids = set()
+        
+        async with self._driver.session(database=self.config.database) as session:
+            result = await session.run(query, sessionId=session_id)
+            async for record in result:
+                e = record.get('e')
+                if e and e.get('id') not in node_ids:
+                    node_ids.add(e.get('id'))
+                    nodes.append(GraphNode(
+                        id=e.get('id', ''),
+                        label=e.get('name', ''),
+                        type=e.get('type', ''),
+                        properties={
+                            "confidence": e.get('confidence', 0),
+                            "date": e.get('date', ''),
+                            "latitude": e.get('latitude'),
+                            "longitude": e.get('longitude')
+                        }
+                    ))
+                    
+                    # Add edges
+                    for rel in record.get('relations', []):
+                        if rel and rel.get('targetId'):
+                            edge_id = f"{rel.get('relationType')}_{rel.get('targetId')}"
+                            if edge_id not in [e.id for e in edges]:
+                                edges.append(GraphEdge(
+                                    id=edge_id,
+                                    source=e.get('id', ''),
+                                    target=rel.get('targetId', ''),
+                                    label=rel.get('relationType', 'RELATES_TO'),
+                                    properties={
+                                        "confidence": rel.get('confidence', 0)
+                                    }
+                                ))
+        
+        return KnowledgeGraph(nodes=nodes, edges=edges)
+
+    async def clear_graph(self, session_id: str) -> bool:
+        """Clear all entities and relations for a session."""
+        query = """
+        MATCH (s:Session {id: $sessionId})
+        OPTIONAL MATCH (s)-[:CONTAINS]->(e:Entity {sessionId: $sessionId})
+        OPTIONAL MATCH (e)-[r]-()
+        DETACH DELETE e, r
+        DELETE s
+        """
+        
+        async with self._driver.session(database=self.config.database) as session:
+            await session.run(query, sessionId=session_id)
+            return True
 
 
-async def add_relations(relations: List[Dict[str, Any]], session_id: str):
-    """Ajoute des relations au graphe."""
-    pass
+# Singleton instance
+_graph_service: Optional[GraphService] = None
 
 
-async def get_graph(session_id: str) -> Dict[str, Any]:
-    """Récupère le graphe complet pour une session."""
-    return {"nodes": [], "edges": []}
+def get_graph_service() -> GraphService:
+    """Get the singleton graph service instance."""
+    global _graph_service
+    if _graph_service is None:
+        _graph_service = GraphService()
+    return _graph_service
