@@ -21,7 +21,6 @@ services:
     environment:
       - VITE_API_URL=http://localhost:8000
       - VITE_NODE_API_URL=http://localhost:3000
-      - VITE_MAPBOX_TOKEN=${MAPBOX_TOKEN}
     depends_on:
       - backend-nlp
       - backend-api

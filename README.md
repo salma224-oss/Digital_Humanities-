@@ -19,7 +19,7 @@ The Temporal Atlas transforme automatiquement n'importe quel texte historique br
 ┌─────────────────────────────────────────────────────────────────┐
 │                         FRONTEND                                  │
 │                    React + Vite + TypeScript                     │
-│         Mapbox GL JS │ D3.js │ Socket.io-client                   │
+│              Leaflet + OpenStreetMap │ D3.js │ Socket.io-client  │
 └────────────────────────────┬────────────────────────────────────┘
                              │ HTTP / WebSocket
 ┌────────────────────────────┴────────────────────────────────────┐
@@ -92,7 +92,7 @@ temporal-atlas/
 ### Frontend
 - React 18 + Vite + TypeScript
 - Tailwind CSS + Framer Motion
-- Mapbox GL JS (free tier 50k loads/mois)
+- Leaflet + OpenStreetMap (gratuit, sans API key)
 - D3.js v7 (visualisation)
 - Socket.io-client
 

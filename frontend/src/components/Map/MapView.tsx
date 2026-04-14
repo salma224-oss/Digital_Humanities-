@@ -1,6 +1,6 @@
 /**
- * MapView Component
- * Phase 2: Mapbox GL JS integration for geospatiale visualization
+ * MapView Component - Open Source Alternative
+ * Phase 3: Leaflet + OpenStreetMap (no API key needed)
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -14,48 +14,34 @@ interface MapViewProps {
 export default function MapView({ entities, onEntityClick }: MapViewProps) {
   const mapContainer = useRef<HTMLDivElement>(null)
   const map = useRef<any>(null)
-  const [mapLoaded, setMapLoaded] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const markersRef = useRef<any[]>([])
+  const [mapReady, setMapReady] = useState(false)
 
   // Filter entities with coordinates
   const geocodedEntities = entities.filter(
-    (e) => e.latitude && e.longitude
+    (e) => e.latitude != null && e.longitude != null
   )
 
   useEffect(() => {
     if (!mapContainer.current || map.current) return
 
-    // Check for Mapbox token
-    const mapboxToken = import.meta.env.VITE_MAPBOX_TOKEN
-    if (!mapboxToken || mapboxToken === 'your_mapbox_token_here') {
-      setError('Mapbox token not configured')
-      return
-    }
+    // Dynamically import Leaflet
+    import('leaflet').then((L) => {
+      // Import Leaflet CSS
+      import('leaflet/dist/leaflet.css')
 
-    // Dynamically import mapbox-gl
-    import('mapbox-gl').then((mapboxgl) => {
-      import('mapbox-gl/dist/mapbox-gl.css')
+      // Initialize map centered on Europe
+      map.current = L.map(mapContainer.current).setView([48.8566, 2.3522], 4)
 
-      mapboxgl.default.accessToken = mapboxToken
+      // Add OpenStreetMap tiles (free, no API key)
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        maxZoom: 19,
+      }).addTo(map.current)
 
-      map.current = new mapboxgl.default.Map({
-        container: mapContainer.current!,
-        style: 'mapbox://styles/mapbox/light-v11',
-        center: [2.3522, 48.8566], // Paris
-        zoom: 4,
-      })
-
-      map.current.on('load', () => {
-        setMapLoaded(true)
-      })
-
-      map.current.on('error', (e: any) => {
-        console.error('Map error:', e)
-        setError('Error loading map')
-      })
+      setMapReady(true)
     }).catch((err) => {
-      console.error('Failed to load Mapbox:', err)
-      setError('Failed to load Mapbox')
+      console.error('Failed to load Leaflet:', err)
     })
 
     return () => {
@@ -66,102 +52,149 @@ export default function MapView({ entities, onEntityClick }: MapViewProps) {
     }
   }, [])
 
-  // Add markers when entities change
+  // Update markers when entities change
   useEffect(() => {
-    if (!map.current || !mapLoaded) return
+    if (!map.current || !mapReady) return
 
     // Clear existing markers
-    const existingMarkers = document.querySelectorAll('.entity-marker')
-    existingMarkers.forEach((m) => m.remove())
+    markersRef.current.forEach((marker) => {
+      if (map.current.hasLayer(marker)) {
+        map.current.removeLayer(marker)
+      }
+    })
+    markersRef.current = []
 
     // Add new markers
     geocodedEntities.forEach((entity) => {
-      if (!entity.latitude || !entity.longitude) return
+      if (entity.latitude == null || entity.longitude == null) return
 
-      import('mapbox-gl').then((mapboxgl) => {
-        const el = document.createElement('div')
-        el.className = 'entity-marker cursor-pointer'
-        el.innerHTML = `
-          <div class="w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-sm shadow-lg"
-               style="background-color: ${getEntityColor(entity.type)}">
-            ${entity.name.charAt(0).toUpperCase()}
+      import('leaflet').then((L) => {
+        const color = getEntityColor(entity.type)
+        const initial = entity.name.charAt(0).toUpperCase()
+
+        // Create custom icon
+        const icon = L.divIcon({
+          className: 'custom-marker',
+          html: `
+            <div style="
+              width: 32px;
+              height: 32px;
+              background-color: ${color};
+              border-radius: 50%;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              color: white;
+              font-weight: bold;
+              font-size: 14px;
+              border: 3px solid white;
+              box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+            ">${initial}</div>
+          `,
+          iconSize: [32, 32],
+          iconAnchor: [16, 16],
+          popupAnchor: [0, -16],
+        })
+
+        // Create popup content
+        const popupContent = `
+          <div style="min-width: 150px; font-family: system-ui, sans-serif;">
+            <h3 style="margin: 0 0 4px 0; font-weight: 600; font-size: 14px;">
+              ${entity.name}
+            </h3>
+            <p style="margin: 0 0 4px 0; color: #666; font-size: 12px;">
+              Type: <span style="font-weight: 500;">${entity.type}</span>
+            </p>
+            ${entity.date_iso ? `
+              <p style="margin: 0 0 4px 0; color: #666; font-size: 12px;">
+                📅 ${entity.date_iso}
+              </p>
+            ` : ''}
+            ${entity.latitude && entity.longitude ? `
+              <p style="margin: 0; color: #999; font-size: 10px;">
+                ${entity.latitude.toFixed(4)}, ${entity.longitude.toFixed(4)}
+              </p>
+            ` : ''}
           </div>
         `
 
-        el.addEventListener('click', () => {
+        // Create marker
+        const marker = L.marker([entity.latitude, entity.longitude], { icon })
+          .bindPopup(popupContent)
+          .addTo(map.current)
+
+        // Click handler
+        marker.on('click', () => {
           onEntityClick?.(entity)
         })
 
-        new mapboxgl.default.Marker(el)
-          .setLngLat([entity.longitude!, entity.latitude!])
-          .setPopup(
-            new mapboxgl.default.Popup({ offset: 25 }).setHTML(`
-              <div class="p-2">
-                <h3 class="font-semibold">${entity.name}</h3>
-                <p class="text-sm text-gray-600">${entity.type}</p>
-                ${entity.date_iso ? `<p class="text-sm">📅 ${entity.date_iso}</p>` : ''}
-              </div>
-            `)
-          )
-          .addTo(map.current)
+        markersRef.current.push(marker)
       })
     })
 
     // Fit bounds to show all markers
     if (geocodedEntities.length > 0) {
-      const bounds = new (window as any).mapboxgl.LngLatBounds()
-      geocodedEntities.forEach((e) => {
-        if (e.longitude && e.latitude) {
-          bounds.extend([e.longitude, e.latitude])
-        }
-      })
-      map.current.fitBounds(bounds, { padding: 50 })
-    }
-  }, [geocodedEntities, mapLoaded, onEntityClick])
+      const bounds = geocodedEntities
+        .filter((e) => e.latitude && e.longitude)
+        .map((e) => [e.latitude!, e.longitude!])
 
-  if (error) {
-    return (
-      <div className="h-full flex flex-col items-center justify-center text-gray-500">
-        <svg className="w-16 h-16 mb-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
-        </svg>
-        <p className="text-lg font-medium">{error}</p>
-        <p className="text-sm mt-2">Configurez VITE_MAPBOX_TOKEN dans votre fichier .env</p>
-      </div>
-    )
+      if (bounds.length > 0) {
+        import('leaflet').then((L) => {
+          map.current.fitBounds(bounds, { padding: [50, 50] })
+        })
+      }
+    }
+  }, [geocodedEntities, mapReady, onEntityClick])
+
+  const typeColors: Record<string, string> = {
+    PER: '#3b82f6',
+    LOC: '#22c55e',
+    ORG: '#a855f7',
+    EVT: '#ef4444',
+    DATE: '#eab308',
   }
 
   return (
     <div className="relative h-full w-full">
-      <div ref={mapContainer} className="h-full w-full rounded-lg" />
-      
+      {/* Map Container */}
+      <div 
+        ref={mapContainer} 
+        className="h-full w-full rounded-lg"
+        style={{ minHeight: '400px' }}
+      />
+
       {/* Legend */}
-      <div className="absolute bottom-4 left-4 bg-white rounded-lg shadow-lg p-4">
-        <h4 className="font-semibold text-sm mb-2">Types d'entités</h4>
+      <div className="absolute bottom-4 left-4 bg-white/95 backdrop-blur-sm rounded-lg shadow-lg p-4 z-[1000]">
+        <h4 className="font-semibold text-sm mb-2 text-gray-800">Types d'entités</h4>
         <div className="space-y-1">
-          {Object.entries({
-            PER: 'Personnes',
-            LOC: 'Lieux',
-            ORG: 'Organisations',
-            EVT: 'Événements',
-            DATE: 'Dates',
-          }).map(([type, label]) => (
+          {[
+            { type: 'PER', label: 'Personnes' },
+            { type: 'LOC', label: 'Lieux' },
+            { type: 'ORG', label: 'Organisations' },
+            { type: 'EVT', label: 'Événements' },
+            { type: 'DATE', label: 'Dates' },
+          ].map(({ type, label }) => (
             <div key={type} className="flex items-center gap-2">
               <span
                 className="w-3 h-3 rounded-full"
-                style={{ backgroundColor: getEntityColor(type) }}
+                style={{ backgroundColor: typeColors[type] }}
               />
-              <span className="text-sm">{label}</span>
+              <span className="text-sm text-gray-700">{label}</span>
             </div>
           ))}
         </div>
       </div>
 
       {/* Stats */}
-      <div className="absolute top-4 right-4 bg-white rounded-lg shadow-lg px-3 py-2">
-        <span className="text-sm">
+      <div className="absolute top-4 right-4 bg-white/95 backdrop-blur-sm rounded-lg shadow-lg px-3 py-2 z-[1000]">
+        <span className="text-sm text-gray-700">
           <strong>{geocodedEntities.length}</strong> / {entities.length} entités géocodées
         </span>
+      </div>
+
+      {/* Attribution */}
+      <div className="absolute bottom-4 right-4 text-xs text-gray-500 z-[1000]">
+        © OpenStreetMap
       </div>
     </div>
   )
@@ -169,11 +202,11 @@ export default function MapView({ entities, onEntityClick }: MapViewProps) {
 
 function getEntityColor(type: string): string {
   const colors: Record<string, string> = {
-    PER: '#3b82f6', // blue
-    LOC: '#22c55e',  // green
-    ORG: '#a855f7',  // purple
-    EVT: '#ef4444',  // red
-    DATE: '#eab308', // yellow
+    PER: '#3b82f6',
+    LOC: '#22c55e',
+    ORG: '#a855f7',
+    EVT: '#ef4444',
+    DATE: '#eab308',
   }
   return colors[type] || '#6b7280'
 }
