@@ -267,3 +267,173 @@ REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC;
 
 -- Grant basic read access for authenticated users (Phase 4+)
 -- GRANT SELECT ON ALL TABLES IN SCHEMA public TO authenticated;
+
+-- ===========================================
+-- VUES (Views) - Phase 1 Week 3
+-- ===========================================
+
+-- Vue: Statistiques des sessions
+CREATE OR REPLACE VIEW v_session_stats AS
+SELECT 
+    s.id,
+    s.name,
+    s.status,
+    s.created_at,
+    u.username AS professor,
+    COUNT(DISTINCT sp.user_id) AS participant_count,
+    COUNT(DISTINCT pj.id) AS job_count,
+    COUNT(DISTINCT CASE WHEN pj.status = 'completed' THEN pj.id END) AS completed_jobs
+FROM sessions s
+LEFT JOIN users u ON s.professor_id = u.id
+LEFT JOIN session_participants sp ON s.id = sp.session_id
+LEFT JOIN processing_jobs pj ON s.id = pj.session_id
+GROUP BY s.id, s.name, s.status, s.created_at, u.username;
+
+-- Vue: Statistiques des jobs de traitement
+CREATE OR REPLACE VIEW v_job_stats AS
+SELECT 
+    pj.id,
+    pj.status,
+    pj.progress,
+    pj.created_at,
+    pj.started_at,
+    pj.completed_at,
+    CASE 
+        WHEN pj.completed_at IS NOT NULL AND pj.started_at IS NOT NULL 
+        THEN EXTRACT(EPOCH FROM (pj.completed_at - pj.started_at))
+        ELSE NULL 
+    END AS processing_duration_seconds,
+    s.name AS session_name,
+    u.username AS user_name
+FROM processing_jobs pj
+LEFT JOIN sessions s ON pj.session_id = s.id
+LEFT JOIN users u ON pj.user_id = u.id;
+
+-- Vue: Cache geocoding stats
+CREATE OR REPLACE VIEW v_geocache_stats AS
+SELECT 
+    entity_type,
+    COUNT(*) AS total_entries,
+    COUNT(CASE WHEN latitude IS NOT NULL THEN 1 END) AS geocoded_count,
+    AVG(confidence) AS avg_confidence,
+    MAX(accessed_at) AS last_accessed
+FROM entities_cache
+GROUP BY entity_type;
+
+-- ===========================================
+-- FONCTIONS UTILITAIRES - Phase 1 Week 3
+-- ===========================================
+
+-- Fonction: Generer un token de partage
+CREATE OR REPLACE FUNCTION generate_share_token()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.share_token IS NULL THEN
+        NEW.share_token := encode(gen_random_bytes(16), 'hex');
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_generate_share_token
+    BEFORE INSERT OR UPDATE ON visualizations
+    FOR EACH ROW
+    EXECUTE FUNCTION generate_share_token();
+
+-- Fonction: Nettoyer les sessions expirees
+CREATE OR REPLACE FUNCTION cleanup_expired_sessions()
+RETURNS INTEGER AS $$
+DECLARE
+    deleted_count INTEGER;
+BEGIN
+    DELETE FROM sessions 
+    WHERE expires_at IS NOT NULL 
+      AND expires_at < CURRENT_TIMESTAMP;
+    
+    GET DIAGNOSTICS deleted_count = ROW_COUNT;
+    RETURN deleted_count;
+END;
+$$ LANGUAGE plpgsql;
+
+-- Fonction: Mettre a jour le cache geocoding
+CREATE OR REPLACE FUNCTION update_geocache_access()
+RETURNS VOID AS $$
+BEGIN
+    UPDATE entities_cache
+    SET accessed_at = CURRENT_TIMESTAMP,
+        access_count = access_count + 1
+    WHERE normalized_name = $1 AND entity_type = $2;
+END;
+$$ LANGUAGE plpgsql;
+
+-- Fonction: Statistiques globales
+CREATE OR REPLACE FUNCTION get_global_stats()
+RETURNS TABLE(
+    total_users BIGINT,
+    total_sessions BIGINT,
+    total_jobs BIGINT,
+    completed_jobs BIGINT,
+    total_annotations BIGINT,
+    total_visualizations BIGINT
+) AS $$
+BEGIN
+    RETURN QUERY
+    SELECT 
+        (SELECT COUNT(*) FROM users)::BIGINT,
+        (SELECT COUNT(*) FROM sessions)::BIGINT,
+        (SELECT COUNT(*) FROM processing_jobs)::BIGINT,
+        (SELECT COUNT(*) FROM processing_jobs WHERE status = 'completed')::BIGINT,
+        (SELECT COUNT(*) FROM annotations)::BIGINT,
+        (SELECT COUNT(*) FROM visualizations)::BIGINT;
+END;
+$$ LANGUAGE plpgsql;
+
+-- ===========================================
+-- DONNEES DE TEST - Phase 1 Week 3
+-- ===========================================
+
+-- Utilisateur de test
+INSERT INTO users (id, email, username, password_hash, role, full_name, is_active, email_verified)
+VALUES (
+    '00000000-0000-0000-0000-000000000001',
+    'professor@example.com',
+    'professor_demo',
+    '$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/X4.VTtYb3P4hOL4G2', -- password: demo123
+    'professor',
+    'Professeur Demo',
+    true,
+    true
+);
+
+-- Session de test
+INSERT INTO sessions (id, name, description, professor_id, status, is_public)
+VALUES (
+    '00000000-0000-0000-0000-000000000002',
+    'Demo: Peste Noire',
+    'Session de demonstration avec le texte de la Peste Noire',
+    '00000000-0000-0000-0000-000000000001',
+    'active',
+    true
+);
+
+-- Job de test
+INSERT INTO processing_jobs (id, session_id, user_id, input_text, input_source, status, progress, result)
+VALUES (
+    '00000000-0000-0000-0000-000000000003',
+    '00000000-0000-0000-0000-000000000002',
+    '00000000-0000-0000-0000-000000000001',
+    'La Peste Noire frappa l''Europe en 1347.',
+    'text',
+    'completed',
+    100,
+    '{"entities": 9, "relations": 5}'
+);
+
+-- Entites cache de test
+INSERT INTO entities_cache (id, entity_name, entity_type, normalized_name, latitude, longitude, country_code, confidence)
+VALUES 
+    ('00000000-0000-0000-0000-000000000004', 'Paris', 'LOC', 'paris', 48.8566, 2.3522, 'FR', 0.98),
+    ('00000000-0000-0000-0000-000000000005', 'France', 'LOC', 'france', 46.2276, 2.2137, 'FR', 0.95),
+    ('00000000-0000-0000-0000-000000000006', 'Europe', 'LOC', 'europe', 54.5260, 15.2551, NULL, 0.90),
+    ('00000000-0000-0000-0000-000000000007', 'Sicile', 'LOC', 'sicile', 37.5999, 14.0154, 'IT', 0.85);
+
