@@ -1,0 +1,263 @@
+/**
+ * TypeScript interfaces - Phase 1
+ */
+
+// ===========================================
+// NLP Types
+// ===========================================
+
+export interface Entity {
+  id: string
+  name: string
+  type: 'PER' | 'LOC' | 'ORG' | 'EVT' | 'DATE'
+  normalizedName?: string
+  confidence: number
+  startPos: number
+  endPos: number
+  context: string
+  date?: string // ISO 8601
+  latitude?: number
+  longitude?: number
+  countryCode?: string
+  sessionId: string
+}
+
+export interface Relation {
+  id: string
+  sourceId: string
+  targetId: string
+  type: string
+  confidence: number
+  source: string // 'rebel', 'llm', etc.
+  sessionId: string
+}
+
+export interface NERResult {
+  entities: Entity[]
+  language: string
+  processingTime: number
+}
+
+export interface RelationResult {
+  relations: Relation[]
+  processingTime: number
+}
+
+// ===========================================
+// Graph Types
+// ===========================================
+
+export interface GraphNode {
+  id: string
+  label: string
+  type: string
+  properties: Record<string, unknown>
+  x?: number
+  y?: number
+}
+
+export interface GraphEdge {
+  id: string
+  source: string
+  target: string
+  label: string
+  properties: Record<string, unknown>
+}
+
+export interface KnowledgeGraph {
+  nodes: GraphNode[]
+  edges: GraphEdge[]
+  sessionId: string
+}
+
+// ===========================================
+// Processing Types
+// ===========================================
+
+export interface ProcessingJob {
+  id: string
+  sessionId?: string
+  status: 'pending' | 'processing' | 'completed' | 'failed'
+  progress: number
+  currentStep?: string
+  input: {
+    text?: string
+    source?: 'text' | 'pdf' | 'url'
+    url?: string
+  }
+  result?: {
+    entities: Entity[]
+    relations: Relation[]
+    graph: KnowledgeGraph
+  }
+  error?: string
+  createdAt: string
+  completedAt?: string
+}
+
+export interface ProcessRequest {
+  text: string
+  language?: 'auto' | 'fr' | 'en' | 'ar' | 'es' | 'de'
+  options?: {
+    extractRelations?: boolean
+    geocode?: boolean
+    generateEmbeddings?: boolean
+  }
+}
+
+// ===========================================
+// Analytics Types
+// ===========================================
+
+export interface Cluster {
+  id: string
+  label: string
+  eventIds: string[]
+  centroid: {
+    latitude: number
+    longitude: number
+  }
+  temporalPeriod: string
+}
+
+export interface Anomaly {
+  entityId: string
+  anomalyScore: number
+  reason: string
+}
+
+export interface PageRankResult {
+  nodeId: string
+  score: number
+  rank: number
+}
+
+export interface Analytics {
+  clusters: Cluster[]
+  anomalies: Anomaly[]
+  pagerank: PageRankResult[]
+}
+
+// ===========================================
+// What If Types
+// ===========================================
+
+export interface WhatIfRequest {
+  sessionId: string
+  hypothesis: string
+  parameters?: {
+    timeShift?: number
+    locationChange?: string
+    actorReplacement?: string
+  }
+}
+
+export interface WhatIfResult {
+  originalTimeline: TimelineEvent[]
+  alternativeTimeline: TimelineEvent[]
+  changes: {
+    type: string
+    description: string
+    impact: number
+  }[]
+  reasoning: string
+}
+
+// ===========================================
+// Timeline Types
+// ===========================================
+
+export interface TimelineEvent {
+  id: string
+  date: string // ISO 8601
+  endDate?: string
+  title: string
+  description: string
+  entities: string[]
+  location?: {
+    name: string
+    latitude: number
+    longitude: number
+  }
+  importance: number // 1-5
+  cluster?: string
+}
+
+// ===========================================
+// Classroom Types
+// ===========================================
+
+export interface Session {
+  id: string
+  name: string
+  description?: string
+  professorId: string
+  status: 'active' | 'paused' | 'completed' | 'archived'
+  settings: SessionSettings
+  createdAt: string
+  expiresAt?: string
+}
+
+export interface SessionSettings {
+  allowAnnotations: boolean
+  allowStudentsToSeeEachOther: boolean
+  mapStyle: 'light' | 'dark' | 'historical'
+  showTimeline: boolean
+  showGraph: boolean
+}
+
+export interface Participant {
+  id: string
+  username: string
+  role: 'professor' | 'student' | 'observer'
+  joinedAt: string
+}
+
+export interface Annotation {
+  id: string
+  sessionId: string
+  userId: string
+  type: 'marker' | 'highlight' | 'comment' | 'link'
+  data: {
+    position?: { x: number; y: number }
+    targetId?: string
+    content?: string
+    color?: string
+  }
+  createdAt: string
+}
+
+// ===========================================
+// User Types
+// ===========================================
+
+export interface User {
+  id: string
+  email: string
+  username: string
+  role: 'explorer' | 'student' | 'professor' | 'admin'
+  fullName?: string
+  institution?: string
+  avatarUrl?: string
+}
+
+// ===========================================
+// API Response Types
+// ===========================================
+
+export interface ApiResponse<T> {
+  success: boolean
+  data?: T
+  error?: {
+    message: string
+    code?: string
+  }
+}
+
+export interface PaginatedResponse<T> {
+  items: T[]
+  total: number
+  page: number
+  pageSize: number
+  hasMore: boolean
+}

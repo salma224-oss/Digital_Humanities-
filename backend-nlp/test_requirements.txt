@@ -1,0 +1,18 @@
+# Requirements for NER Pipeline Test
+# Run: pip install -r test_requirements.txt
+
+# Core
+torch>=2.0.0
+transformers>=4.38.0
+
+# NLP
+spacy>=3.8.0
+
+# HTTP client for Nominatim
+httpx>=0.26.0
+
+# Standard library
+# asyncio (built-in)
+# json (built-in)
+# dataclasses (built-in)
+# typing (built-in)

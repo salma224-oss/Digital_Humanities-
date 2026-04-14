@@ -1,0 +1,96 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-primary: #0ea5e9;
+  --color-historical-gold: #c9a227;
+  --color-historical-brown: #5c4033;
+  --color-parchment: #f4e4bc;
+}
+
+body {
+  @apply bg-gray-50 text-gray-900 font-sans;
+  margin: 0;
+  min-height: 100vh;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  @apply bg-gray-100;
+}
+
+::-webkit-scrollbar-thumb {
+  @apply bg-gray-300 rounded-full;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-gray-400;
+}
+
+/* Historical theme for specific components */
+.historical-theme {
+  background: linear-gradient(135deg, var(--color-parchment) 0%, #e8d5a3 100%);
+  border: 2px solid var(--color-historical-brown);
+  box-shadow: 4px 4px 0 var(--color-historical-brown);
+}
+
+/* Map container */
+.map-container {
+  @apply rounded-lg overflow-hidden shadow-lg;
+}
+
+/* Card component */
+.card {
+  @apply bg-white rounded-xl shadow-md p-6 transition-shadow hover:shadow-lg;
+}
+
+/* Button styles */
+.btn-primary {
+  @apply bg-primary-600 text-white px-6 py-3 rounded-lg font-semibold 
+         hover:bg-primary-700 transition-colors duration-200 
+         focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2;
+}
+
+.btn-secondary {
+  @apply bg-gray-100 text-gray-800 px-6 py-3 rounded-lg font-semibold 
+         hover:bg-gray-200 transition-colors duration-200
+         focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2;
+}
+
+/* Input styles */
+.input {
+  @apply w-full px-4 py-3 border border-gray-300 rounded-lg 
+         focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent
+         transition-all duration-200;
+}
+
+/* Animations */
+.fade-in {
+  animation: fadeIn 0.5s ease-out;
+}
+
+.slide-up {
+  animation: slideUp 0.5s ease-out;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slideUp {
+  from { 
+    opacity: 0; 
+    transform: translateY(20px); 
+  }
+  to { 
+    opacity: 1; 
+    transform: translateY(0); 
+  }
+}

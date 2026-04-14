@@ -1,0 +1,172 @@
+{
+  "pipeline_version": "0.1.0-alpha",
+  "timestamp": "2026-04-14T11:45:05.620068",
+  "input_text": "La Peste Noire frappa l'Europe en 1347, arrivant par les ports\nde Sicile. En 1348, elle atteignit Paris, tuant un tiers de la\npopulation. Le roi Philippe VI de France ordonna une enquete a\nla faculte de medecine de Paris.",
+  "language_detected": "fr",
+  "entities": [
+    {
+      "id": "entity_0",
+      "name": "Peste Noire",
+      "type": "EVT",
+      "confidence": 0.85,
+      "start_pos": 4,
+      "end_pos": 15,
+      "context": "La Peste Noire frappa l'Europe",
+      "normalized_name": "peste noire"
+    },
+    {
+      "id": "entity_1",
+      "name": "Europe",
+      "type": "LOC",
+      "confidence": 0.89,
+      "start_pos": 26,
+      "end_pos": 32,
+      "context": "La Peste Noire frappa l'Europe en",
+      "normalized_name": "europe",
+      "latitude": 54.526,
+      "longitude": 15.2551,
+      "country_code": "EU"
+    },
+    {
+      "id": "entity_2",
+      "name": "1347",
+      "type": "DATE",
+      "confidence": 0.88,
+      "start_pos": 37,
+      "end_pos": 41,
+      "context": "en 1347, arrivant",
+      "normalized_name": "1347"
+    },
+    {
+      "id": "entity_3",
+      "name": "Sicile",
+      "type": "LOC",
+      "confidence": 0.87,
+      "start_pos": 64,
+      "end_pos": 70,
+      "context": "ports de Sicile. En 1348",
+      "normalized_name": "sicile",
+      "latitude": 37.5999,
+      "longitude": 14.0154,
+      "country_code": "FR"
+    },
+    {
+      "id": "entity_4",
+      "name": "1348",
+      "type": "DATE",
+      "confidence": 0.89,
+      "start_pos": 77,
+      "end_pos": 81,
+      "context": "En 1348, elle atteignit",
+      "normalized_name": "1348"
+    },
+    {
+      "id": "entity_5",
+      "name": "Paris",
+      "type": "LOC",
+      "confidence": 0.98,
+      "start_pos": 90,
+      "end_pos": 95,
+      "context": "elle atteignit Paris, tuant",
+      "normalized_name": "paris",
+      "latitude": 48.8566,
+      "longitude": 2.3522,
+      "country_code": "FR"
+    },
+    {
+      "id": "entity_6",
+      "name": "Philippe VI",
+      "type": "PER",
+      "confidence": 0.9299999999999999,
+      "start_pos": 127,
+      "end_pos": 139,
+      "context": "Le roi Philippe VI de France",
+      "normalized_name": "philippe vi"
+    },
+    {
+      "id": "entity_7",
+      "name": "France",
+      "type": "LOC",
+      "confidence": 0.9299999999999999,
+      "start_pos": 143,
+      "end_pos": 149,
+      "context": "Philippe VI de France ordonna",
+      "normalized_name": "france",
+      "latitude": 46.2276,
+      "longitude": 2.2137,
+      "country_code": "FR"
+    },
+    {
+      "id": "entity_8",
+      "name": "Faculte de medecine de Paris",
+      "type": "ORG",
+      "confidence": 0.9,
+      "start_pos": 170,
+      "end_pos": 196,
+      "context": "ordonna une enquete a la faculte de medecine de Paris.",
+      "normalized_name": "faculte de medecine de paris"
+    }
+  ],
+  "relations": [
+    {
+      "id": "relation_0",
+      "source_name": "Peste Noire",
+      "target_name": "Europe",
+      "relation_type": "affected_area",
+      "confidence": 0.75,
+      "extraction_method": "rebel"
+    },
+    {
+      "id": "relation_1",
+      "source_name": "Peste Noire",
+      "target_name": "Sicile",
+      "relation_type": "reached",
+      "confidence": 0.75,
+      "extraction_method": "rebel"
+    },
+    {
+      "id": "relation_2",
+      "source_name": "Peste Noire",
+      "target_name": "Paris",
+      "relation_type": "reached",
+      "confidence": 0.75,
+      "extraction_method": "rebel"
+    },
+    {
+      "id": "relation_3",
+      "source_name": "Philippe VI",
+      "target_name": "France",
+      "relation_type": "ruled",
+      "confidence": 0.75,
+      "extraction_method": "rebel"
+    },
+    {
+      "id": "relation_4",
+      "source_name": "Philippe VI",
+      "target_name": "enquete",
+      "relation_type": "ordered",
+      "confidence": 0.75,
+      "extraction_method": "rebel"
+    }
+  ],
+  "statistics": {
+    "total_entities": 9,
+    "total_relations": 5,
+    "by_type": {
+      "PER": 1,
+      "LOC": 4,
+      "ORG": 1,
+      "EVT": 1,
+      "DATE": 2
+    },
+    "geocoded": 4
+  },
+  "notes": {
+    "ner_models": [
+      "wikineural-multilingual-ner",
+      "spacy fr_core_news_lg"
+    ],
+    "relation_model": "Babelscape/rebel-large",
+    "geocoding": "Nominatim (OpenStreetMap)"
+  }
+}

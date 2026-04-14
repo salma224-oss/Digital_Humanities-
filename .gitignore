@@ -1,0 +1,115 @@
+# The Temporal Atlas - Gitignore
+
+# ===========================================
+# PYTHON
+# ===========================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+.venv
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Jupyter Notebook
+.ipynb_checkpoints
+*.ipynb
+
+# Pytest
+.pytest_cache/
+.coverage
+htmlcov/
+
+# FastAPI
+*.log
+
+# ===========================================
+# NODE.JS
+# ===========================================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Build outputs
+.next/
+out/
+.nuxt/
+dist/
+
+# Environment
+.env
+.env.local
+.env.*.local
+.env.production
+
+# ===========================================
+# REACT / VITE
+# ===========================================
+.DS_Store
+*.tsbuildinfo
+
+# ===========================================
+# DOCKER
+# ===========================================
+.dockerignore
+
+# Volumes (data persistante)
+postgres_data/
+neo4j_data/
+redis_data/
+
+# ===========================================
+# IDE
+# ===========================================
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.project
+.classpath
+.settings/
+
+# ===========================================
+# ML / MODELS
+# ===========================================
+models/
+*.h5
+*.pkl
+*.joblib
+.cache/
+hub/
+HF_HOME/
+TRANSFORMERS_CACHE/
+
+# Ollama models (générés localement)
+ollama/
+
+# ===========================================
+# EXPORTS & UPLOADS
+# ===========================================
+exports/
+uploads/
+*.pdf
+*.png
+*.jpg
+!docs/**/*.png
+
+# ===========================================
+# CI/CD
+# ===========================================
+.github/workflows/*.log
+
+# ===========================================
+# DOCUMENTATION
+# ===========================================
+site/
+_build/

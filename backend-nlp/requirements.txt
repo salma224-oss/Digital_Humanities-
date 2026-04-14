@@ -1,0 +1,75 @@
+# The Temporal Atlas - Backend NLP Dependencies
+# Python 3.11+
+
+# Core
+fastapi==0.109.2
+uvicorn[standard]==0.27.1
+pydantic==2.6.1
+pydantic-settings==2.1.0
+
+# NLP - HuggingFace
+transformers==4.38.1
+torch==2.2.0
+sentence-transformers==2.4.0
+datasets==2.18.0
+accelerate==0.27.2
+huggingface-hub==0.20.3
+
+# NER - spaCy
+spacy==3.8.0
+# Modèles spaCy (installés via script)
+# fr_core_news_lg, en_core_web_trf
+
+# NER - Wikineural
+# (via transformers directement)
+
+# Relation Extraction - REBEL
+# (via transformers directement)
+
+# Graph - Neo4j
+neo4j==5.18.0
+
+# Database - PostgreSQL
+asyncpg==0.29.0
+sqlalchemy[asyncio]==2.0.25
+psycopg2-binary==2.9.9
+
+# Geocoding
+geopy==2.4.1
+aiohttp==3.9.3
+
+# LLM - Ollama
+ollama==0.1.5
+aiohttp[speedups]==3.9.3
+
+# ML - Clustering & Anomaly
+scikit-learn==1.4.1
+scipy==1.12.0
+networkx==3.2.1
+numpy==1.26.4
+
+# Utils
+python-multipart==0.0.9
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+httpx==0.26.0
+tenacity==8.2.3
+tqdm==4.66.2
+
+# Caching
+cachetools==5.3.2
+
+# Logging
+loguru==0.7.2
+
+# Testing
+pytest==8.0.0
+pytest-asyncio==0.23.4
+pytest-cov==4.1.0
+httpx==0.26.0
+
+# Dev
+black==24.1.1
+isort==5.13.2
+mypy==1.8.0
+ruff==0.2.0
