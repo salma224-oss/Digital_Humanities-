@@ -43,7 +43,6 @@ Démocratiser l'analyse de sources historiques pour les **enseignants**, **étud
 | **Enseignants d'histoire / géographie** | Créer des sessions Classroom, projeter la carte et le graphe en amphithéâtre |
 | **Étudiants** | Explorer une analyse partagée par le professeur en temps réel |
 | **Chercheurs** | Prototyper NER + graphe sur corpus historiques FR/EN |
-| **Encadrants / jury PFE** | Parcours documenté phase par phase avec schémas et captures |
 
 ## Périmètre fonctionnel
 
