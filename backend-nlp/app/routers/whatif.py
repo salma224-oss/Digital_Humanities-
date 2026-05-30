@@ -4,7 +4,6 @@ Phase 3: Mistral-powered What If analysis
 """
 
 import time
-import json
 import logging
 from typing import Dict, Any
 from fastapi import APIRouter, HTTPException
@@ -54,16 +53,20 @@ async def whatif_simulation(request: WhatIfRequest) -> WhatIfResponse:
 
         processing_time = time.time() - start_time
 
+        llm_available = result.get("llm_available", True)
+        success = result.get("success", True)
+
         # Build response
         return WhatIfResponse(
-            success=result.get("success", True),
+            success=success and llm_available,
             session_id=request.session_id,
             hypothesis=request.hypothesis,
             consequences=result.get("consequences", []),
-            timeline_modified=result.get("timeline_modifiee", []),
-            causal_chains=result.get("chaines_causales", []),
-            reasoning=result.get("raisonnement", ""),
-            uncertainties=result.get("incertitudes", []),
+            timeline_modified=result.get("timeline_modified", result.get("timeline_modifiee", [])),
+            causal_chains=result.get("causal_chains", result.get("chaines_causales", [])),
+            impacted_entities=result.get("impacted_entities", []),
+            reasoning=result.get("reasoning", result.get("raisonnement", "")),
+            uncertainties=result.get("uncertainties", result.get("incertitudes", [])),
             processing_time=processing_time
         )
 

@@ -6,11 +6,11 @@ Phase 2: ML Analytics for knowledge graphs
 import numpy as np
 import networkx as nx
 from typing import List, Dict, Any, Optional, Tuple
+from dataclasses import dataclass
 import logging
 
-from sklearn.cluster import DBSCAN, KMeans
+from sklearn.cluster import DBSCAN
 from sklearn.ensemble import IsolationForest
-from sklearn.preprocessing import StandardScaler
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +34,17 @@ class Anomaly:
     reason: str
 
 
-from dataclasses import dataclass
+@dataclass
+class Pattern:
+    """Recurring pattern detected across civilizations/epochs."""
+    id: str
+    period_1: str
+    period_2: str
+    similarity: float
+    pattern_type: str
+    entity_ids_1: List[str]
+    entity_ids_2: List[str]
+    description: str
 
 
 class ClusteringService:
@@ -58,7 +68,7 @@ class ClusteringService:
     async def cluster_entities(
         self,
         entities: List[Any],
-        embeddings: Optional[np.ndarray] = None,
+        embeddings: Optional[np.ndarray] = None,  # reserved for future embedding-based clustering
         eps: float = 0.5,
         min_samples: int = 2
     ) -> List[Cluster]:
@@ -155,7 +165,7 @@ class ClusteringService:
     async def detect_anomalies(
         self,
         entities: List[Any],
-        embeddings: Optional[np.ndarray] = None,
+        embeddings: Optional[np.ndarray] = None,  # reserved for future embedding-based clustering
         contamination: float = 0.1
     ) -> List[Anomaly]:
         """
@@ -284,6 +294,151 @@ class ClusteringService:
             logger.error(f"PageRank computation failed: {e}")
             return []
 
+    async def detect_cross_civilization_patterns(
+        self,
+        entities: List[Any],
+    ) -> List[Pattern]:
+        """
+        Detect recurring structural patterns across civilizations and epochs.
+
+        Algorithm:
+        1. Group entities by temporal period (Antiquity, Middle Ages, etc.)
+        2. Build a feature vector per period: entity-type distribution + geo centroid
+        3. Cosine similarity between all period pairs
+        4. Return pairs with similarity > 0.65 as cross-civilisation patterns
+        """
+        if len(entities) < 4:
+            return []
+
+        from sklearn.metrics.pairwise import cosine_similarity as cos_sim
+
+        type_order = ["PER", "LOC", "ORG", "EVT", "DATE"]
+
+        # Group entities by temporal period
+        period_groups: Dict[str, List[Any]] = {}
+        for entity in entities:
+            period = self._get_temporal_period(
+                [entity.date_iso] if entity.date_iso else []
+            )
+            period_groups.setdefault(period, []).append(entity)
+
+        # Need at least 2 non-trivial periods
+        valid_periods = {p: ents for p, ents in period_groups.items() if len(ents) >= 2}
+        if len(valid_periods) < 2:
+            return []
+
+        def _feature_vector(ents: List[Any]) -> np.ndarray:
+            total = len(ents)
+            type_dist = []
+            for t in type_order:
+                count = sum(
+                    1 for e in ents
+                    if (e.type.value if hasattr(e.type, "value") else str(e.type)) == t
+                )
+                type_dist.append(count / total)
+
+            lats = [e.latitude for e in ents if e.latitude]
+            lons = [e.longitude for e in ents if e.longitude]
+            avg_lat = (np.mean(lats) / 90) if lats else 0.0
+            avg_lon = (np.mean(lons) / 180) if lons else 0.0
+            avg_conf = float(np.mean([e.confidence for e in ents]))
+            # Normalize entity count (log scale, capped at 10)
+            count_feat = min(np.log1p(total) / np.log1p(50), 1.0)
+
+            return np.array(type_dist + [avg_lat, avg_lon, avg_conf, count_feat])
+
+        period_data = {
+            p: {"vector": _feature_vector(ents), "entities": ents}
+            for p, ents in valid_periods.items()
+        }
+
+        periods = list(period_data.keys())
+        patterns: List[Pattern] = []
+
+        for i in range(len(periods)):
+            for j in range(i + 1, len(periods)):
+                p1, p2 = periods[i], periods[j]
+                v1 = period_data[p1]["vector"].reshape(1, -1)
+                v2 = period_data[p2]["vector"].reshape(1, -1)
+                similarity = float(cos_sim(v1, v2)[0][0])
+
+                if similarity >= 0.65:
+                    ents1 = period_data[p1]["entities"]
+                    ents2 = period_data[p2]["entities"]
+                    ptype = self._classify_pattern(ents1, ents2)
+                    patterns.append(Pattern(
+                        id=f"pattern_{i}_{j}",
+                        period_1=p1,
+                        period_2=p2,
+                        similarity=round(similarity, 3),
+                        pattern_type=ptype,
+                        entity_ids_1=[e.id for e in ents1],
+                        entity_ids_2=[e.id for e in ents2],
+                        description=(
+                            f"{ptype} détecté entre {p1} et {p2} "
+                            f"(similarité {round(similarity * 100)}%)"
+                        ),
+                    ))
+
+        patterns.sort(key=lambda x: x.similarity, reverse=True)
+        logger.info(f"Cross-civilisation patterns found: {len(patterns)}")
+        return patterns
+
+    def _classify_pattern(self, ents1: List[Any], ents2: List[Any]) -> str:
+        """Classify the type of cross-period structural similarity."""
+        def type_ratio(ents: List[Any], t: str) -> float:
+            types = [(e.type.value if hasattr(e.type, "value") else str(e.type)) for e in ents]
+            return types.count(t) / len(types) if types else 0.0
+
+        lats1 = [e.latitude for e in ents1 if e.latitude]
+        lats2 = [e.latitude for e in ents2 if e.latitude]
+        if lats1 and lats2 and abs(np.mean(lats1) - np.mean(lats2)) < 15:
+            return "Récurrence géographique"
+
+        if type_ratio(ents1, "PER") > 0.5 and type_ratio(ents2, "PER") > 0.5:
+            return "Structure de pouvoir similaire"
+
+        if type_ratio(ents1, "EVT") > 0.3 and type_ratio(ents2, "EVT") > 0.3:
+            return "Événements historiques récurrents"
+
+        if type_ratio(ents1, "ORG") > 0.3 and type_ratio(ents2, "ORG") > 0.3:
+            return "Dynamique organisationnelle similaire"
+
+        return "Similarité structurelle"
+
+    async def compute_centrality(
+        self,
+        entities: List[Any],
+        relations: List[Any],
+    ) -> List[Tuple[str, float, float]]:
+        """
+        Compute betweenness centrality alongside PageRank.
+
+        Returns list of (entity_id, pagerank_score, betweenness_score).
+        """
+        if not entities or not relations:
+            return []
+
+        G = nx.DiGraph()
+        for entity in entities:
+            G.add_node(entity.id)
+        for relation in relations:
+            src = self._find_entity_id(relation.source_name, entities)
+            tgt = self._find_entity_id(relation.target_name, entities)
+            if src and tgt:
+                G.add_edge(src, tgt, weight=relation.confidence)
+
+        try:
+            pr = nx.pagerank(G, weight="weight")
+            bc = nx.betweenness_centrality(G, normalized=True, weight="weight")
+            return [
+                (eid, float(pr.get(eid, 0)), float(bc.get(eid, 0)))
+                for eid in pr
+            ]
+        except Exception as e:
+            logger.error(f"Centrality computation failed: {e}")
+            return []
+
     def _get_temporal_period(self, dates: List[str]) -> str:
         """Determine the temporal period from dates."""
         if not dates:
@@ -317,7 +472,7 @@ class ClusteringService:
         else:
             return "Contemporary Period"
 
-    def _explain_anomaly(self, entity: Any, score: float) -> str:
+    def _explain_anomaly(self, entity: Any, score: float = 0.0) -> str:  # noqa: ARG002
         """Generate explanation for anomaly."""
         reasons = []
         

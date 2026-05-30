@@ -132,7 +132,7 @@ jobs:
       - name: Frontend install
         run: cd frontend && npm ci
       - name: Frontend test
-        run: cd frontend && npm test -- --coverage
+        run: cd frontend && npm test
 
       # Backend NLP tests
       - name: Setup Python
@@ -147,6 +147,11 @@ jobs:
           pip install pytest pytest-asyncio pytest-cov
 
       - name: Backend NLP test
+        env:
+          TESTING: "1"
+          NEO4J_URI: bolt://localhost:7687
+          NEO4J_USER: neo4j
+          NEO4J_PASSWORD: test
         run: |
           cd backend-nlp
           pytest --cov=app --cov-report=xml

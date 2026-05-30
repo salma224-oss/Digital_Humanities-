@@ -6,21 +6,26 @@ fastapi==0.109.2
 uvicorn[standard]==0.27.1
 pydantic==2.6.1
 pydantic-settings==2.1.0
+python-dotenv==1.0.0
 
 # NLP - HuggingFace
-transformers==4.38.1
-torch==2.2.0
+transformers==4.44.2
+tokenizers==0.19.1
+torch==2.2.2
 sentence-transformers==2.4.0
 datasets==2.18.0
 accelerate==0.27.2
-huggingface-hub==0.20.3
+huggingface-hub==0.24.0
 
 # NER - spaCy
 spacy==3.8.0
 # Modèles spaCy (installés via script)
 # fr_core_news_lg, en_core_web_trf
 
-# NER - Wikineural
+# NER - GLiNER (zero-shot, multilingual — current primary backend)
+gliner==0.2.26
+
+# NER - Wikineural / custom XLM-R fine-tuned (legacy, used when NER_BACKEND=custom)
 # (via transformers directement)
 
 # Relation Extraction - REBEL
@@ -38,12 +43,17 @@ psycopg2-binary==2.9.9
 geopy==2.4.1
 aiohttp==3.9.3
 
+# File extraction (PDF server-side, PPTX, DOCX)
+pdfplumber==0.10.4
+python-pptx==0.6.23
+python-docx==1.1.0
+
 # LLM - Ollama
 ollama==0.1.5
 aiohttp[speedups]==3.9.3
 
 # ML - Clustering & Anomaly
-scikit-learn==1.4.1
+scikit-learn==1.4.2
 scipy==1.12.0
 networkx==3.2.1
 numpy==1.26.4
@@ -52,7 +62,7 @@ numpy==1.26.4
 python-multipart==0.0.9
 python-jose[cryptography]==3.3.0
 passlib[bcrypt]==1.7.4
-httpx==0.26.0
+httpx>=0.25.2,<0.26.0
 tenacity==8.2.3
 tqdm==4.66.2
 
@@ -63,10 +73,9 @@ cachetools==5.3.2
 loguru==0.7.2
 
 # Testing
-pytest==8.0.0
+pytest>=7.0.0,<8.0.0
 pytest-asyncio==0.23.4
 pytest-cov==4.1.0
-httpx==0.26.0
 
 # Dev
 black==24.1.1

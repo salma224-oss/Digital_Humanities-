@@ -6,11 +6,12 @@ Phase 3: Epidemic/Influence spreading simulation
 import time
 import logging
 from typing import Dict, Any
+
 from fastapi import APIRouter, HTTPException
 
 from app.services.propagation_service import get_propagation_engine
 from app.services.graph_service import get_graph_service
-from app.models.schemas import Entity, Relation
+from app.models.schemas import Entity, Relation, PropagationRequest
 
 logger = logging.getLogger(__name__)
 
@@ -18,84 +19,90 @@ router = APIRouter()
 
 
 @router.post("/propagate")
-async def run_propagation(
-    session_id: str,
-    source_entity_id: str = None,
-    beta: float = 0.3,
-    gamma: float = 0.1,
-    iterations: int = 50
-) -> Dict[str, Any]:
+async def run_propagation(request: PropagationRequest) -> Dict[str, Any]:
     """
     Run SIR model propagation on the knowledge graph.
-    
-    Simulates how an entity or concept spreads through the network
-    using a discrete SIR (Susceptible-Infected-Recovered) model.
-    
-    Args:
-        session_id: Session ID for the graph
-        source_entity_id: Starting node ID for infection
-        beta: Infection rate (0-1)
-        gamma: Recovery rate (0-1)
-        iterations: Maximum simulation steps
-        
-    Returns:
-        Dict with simulation results and animation frames
+
+    Accepts entities directly in the request body (entitiesPayload) to avoid
+    dependency on the in-memory graph service, which is lost on server restart.
+    Falls back to graph service lookup if entitiesPayload is not provided.
     """
     start_time = time.time()
 
-    logger.info(f"Running propagation: session={session_id}, source={source_entity_id}")
+    beta       = request.parameters.get("beta",       request.beta)       if request.parameters else request.beta
+    gamma      = request.parameters.get("gamma",      request.gamma)      if request.parameters else request.gamma
+    iterations = request.parameters.get("iterations", request.iterations) if request.parameters else request.iterations
+
+    logger.info(f"Propagation: session={request.session_id}, source={request.source_entity_id}")
 
     try:
-        # Get graph data
-        graph_service = get_graph_service()
-        graph = await graph_service.get_graph(session_id)
+        entities: list[Entity] = []
+        relations: list[Relation] = []
 
-        if not graph.nodes:
-            raise HTTPException(status_code=404, detail="No graph found for session")
+        # ── Priority 1 : entities sent directly from the frontend ────────────
+        if request.entities_payload:
+            for ep in request.entities_payload:
+                entities.append(Entity(
+                    id=str(ep.get("id", "")),
+                    name=str(ep.get("name", "")),
+                    type=str(ep.get("type", "LOC")),
+                    confidence=float(ep.get("confidence", 0.8)),
+                    start_pos=int(ep.get("startPos", ep.get("start_pos", 0))),
+                    end_pos=int(ep.get("endPos", ep.get("end_pos", 0))),
+                    context=str(ep.get("context", "")),
+                ))
 
-        # Convert to entities and relations
-        entities = [
-            Entity(
-                id=node.id,
-                name=node.label,
-                type=node.type,
-                confidence=0.8,
-                start_pos=0,
-                end_pos=0,
-                context=""
-            )
-            for node in graph.nodes
-        ]
+        # ── Priority 2 : graph service (in-memory or Neo4j) ─────────────────
+        if not entities:
+            graph_service = get_graph_service()
+            graph = await graph_service.get_graph(request.session_id)
 
-        relations = [
-            Relation(
-                id=edge.id,
-                source_name=edge.source,
-                target_name=edge.target,
-                relation_type=edge.label,
-                confidence=edge.properties.get("confidence", 0.75)
-            )
-            for edge in graph.edges
-        ]
+            if not graph.nodes:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Aucune entité trouvée pour cette session. Relancez l'analyse puis réessayez."
+                )
 
-        # Run simulation
+            for node in graph.nodes:
+                entities.append(Entity(
+                    id=node.id,
+                    name=node.label,
+                    type=node.type,
+                    confidence=0.8,
+                    start_pos=0,
+                    end_pos=0,
+                    context="",
+                ))
+            for edge in graph.edges:
+                relations.append(Relation(
+                    id=edge.id,
+                    source_name=edge.source,
+                    target_name=edge.target,
+                    relation_type=edge.label,
+                    confidence=edge.properties.get("confidence", 0.75),
+                ))
+
+        if not entities:
+            raise HTTPException(status_code=404, detail="Aucune entité disponible pour la simulation.")
+
+        # ── Run SIR simulation ───────────────────────────────────────────────
         engine = get_propagation_engine()
-        engine.config.beta = beta
-        engine.config.gamma = gamma
-        engine.config.max_steps = iterations
+        engine.config.beta      = beta
+        engine.config.gamma     = gamma
+        engine.config.max_steps = int(iterations)
 
         result = await engine.simulate(
             entities=entities,
             relations=relations,
-            source_entity_id=source_entity_id,
+            source_entity_id=request.source_entity_id,
             beta=beta,
-            gamma=gamma
+            gamma=gamma,
         )
 
         result["processing_time"] = time.time() - start_time
+        result["session_id"]      = request.session_id
 
-        logger.info(f"Propagation complete in {result['processing_time']:.2f}s")
-
+        logger.info(f"Propagation complete in {result['processing_time']:.2f}s — {len(entities)} entities")
         return result
 
     except HTTPException:
@@ -107,8 +114,4 @@ async def run_propagation(
 
 @router.get("/propagate/{session_id}/history")
 async def get_propagation_history(session_id: str) -> Dict[str, Any]:
-    """Get propagation history for a session."""
-    return {
-        "session_id": session_id,
-        "propagations": []
-    }
+    return {"session_id": session_id, "propagations": []}

@@ -5,16 +5,17 @@ Phase 2: Clustering, Anomaly Detection, PageRank
 
 import time
 import logging
-from typing import Dict, Any, List
+from typing import Dict, Any
 from fastapi import APIRouter, HTTPException
 
 from app.models.schemas import (
-    AnalyticsResponse, AnalyticsCluster, AnalyticsAnomaly, PageRankResult,
-    ErrorResponse
+    AnalyticsResponse, AnalyticsCluster, AnalyticsAnomaly,
+    PageRankResult, AnalyticsCentrality, CrossCivPattern,
 )
 from app.services.clustering_service import get_clustering_service
 from app.services.graph_service import get_graph_service
 from app.services.embedding_service import get_embedding_service
+from app.services.llm_service import get_llm_service
 
 logger = logging.getLogger(__name__)
 
@@ -100,19 +101,49 @@ async def get_analytics(session_id: str) -> AnalyticsResponse:
         anomalies = await clustering_service.detect_anomalies(entities, embeddings)
         processing_times["anomalies"] = time.time() - step_start
 
-        # Compute PageRank
+        # Compute PageRank + betweenness centrality
         step_start = time.time()
         pagerank_raw = await clustering_service.compute_pagerank(entities, relations)
+        centrality_raw = await clustering_service.compute_centrality(entities, relations)
         processing_times["pagerank"] = time.time() - step_start
 
-        # Format PageRank results
+        # Build pagerank score lookup for cross-ranking
+        pr_lookup = {eid: score for eid, score, _ in pagerank_raw}
+
         pagerank = [
-            PageRankResult(
-                node_id=node_id,
-                score=score,
-                rank=rank
-            )
+            PageRankResult(node_id=node_id, score=score, rank=rank)
             for node_id, score, rank in pagerank_raw
+        ]
+
+        centrality = [
+            AnalyticsCentrality(
+                node_id=eid,
+                pagerank_score=pr_lookup.get(eid, 0.0),
+                betweenness_score=bc,
+                rank=idx + 1,
+            )
+            for idx, (eid, _pr, bc) in enumerate(
+                sorted(centrality_raw, key=lambda x: x[2], reverse=True)
+            )
+        ]
+
+        # Detect cross-civilisation patterns
+        step_start = time.time()
+        patterns_raw = await clustering_service.detect_cross_civilization_patterns(entities)
+        processing_times["patterns"] = time.time() - step_start
+
+        patterns = [
+            CrossCivPattern(
+                id=p.id,
+                period_1=p.period_1,
+                period_2=p.period_2,
+                similarity=p.similarity,
+                pattern_type=p.pattern_type,
+                entity_ids_1=p.entity_ids_1,
+                entity_ids_2=p.entity_ids_2,
+                description=p.description,
+            )
+            for p in patterns_raw
         ]
 
         # Format clusters
@@ -121,11 +152,8 @@ async def get_analytics(session_id: str) -> AnalyticsResponse:
                 id=c.id,
                 label=c.label,
                 event_ids=c.entity_ids,
-                centroid={
-                    "latitude": c.centroid_lat,
-                    "longitude": c.centroid_lon
-                },
-                temporal_period=c.temporal_period
+                centroid={"latitude": c.centroid_lat, "longitude": c.centroid_lon},
+                temporal_period=c.temporal_period,
             )
             for c in clusters
         ]
@@ -135,14 +163,17 @@ async def get_analytics(session_id: str) -> AnalyticsResponse:
             AnalyticsAnomaly(
                 entity_id=a.entity_id,
                 anomaly_score=a.anomaly_score,
-                reason=a.reason
+                reason=a.reason,
             )
             for a in anomalies
         ]
 
         processing_times["total"] = time.time() - start_time
 
-        logger.info(f"Analytics complete: {len(clusters)} clusters, {len(anomalies)} anomalies")
+        logger.info(
+            f"Analytics complete: {len(clusters)} clusters, {len(anomalies)} anomalies, "
+            f"{len(patterns)} cross-civ patterns"
+        )
 
         return AnalyticsResponse(
             success=True,
@@ -150,7 +181,9 @@ async def get_analytics(session_id: str) -> AnalyticsResponse:
             clusters=clusters_formatted,
             anomalies=anomalies_formatted,
             pagerank=pagerank,
-            processing_time=processing_times
+            centrality=centrality,
+            patterns=patterns,
+            processing_time=processing_times,
         )
 
     except Exception as e:
@@ -254,7 +287,7 @@ async def get_anomalies(session_id: str) -> Dict[str, Any]:
     try:
         graph_service = get_graph_service()
         graph = await graph_service.get_graph(session_id)
-        
+
         entities = []
         from app.models.schemas import Entity
         for node in graph.nodes:
@@ -267,10 +300,10 @@ async def get_anomalies(session_id: str) -> Dict[str, Any]:
                 end_pos=0,
                 context=""
             ))
-        
+
         clustering_service = get_clustering_service()
         anomalies = await clustering_service.detect_anomalies(entities)
-        
+
         return {
             "success": True,
             "session_id": session_id,
@@ -285,3 +318,148 @@ async def get_anomalies(session_id: str) -> Dict[str, Any]:
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/analytics/{session_id}/explain")
+async def explain_entity(session_id: str, request: Dict[str, Any]) -> Dict[str, Any]:
+    """Explain an entity using Mistral, grounded in the source document."""
+    try:
+        entity_data = request.get("entity", {})
+        entities = request.get("entities", [])
+        relations = request.get("relations", [])
+        original_text = request.get("original_text", "")
+
+        if not entity_data:
+            raise HTTPException(status_code=400, detail="Entity data required")
+
+        entity_id = entity_data.get("id")
+        entity_name = entity_data.get("name", "Unknown")
+        entity_type = entity_data.get("type", "Unknown")
+        entity_context = entity_data.get("context", "")
+
+        logger.info(f"Explaining entity '{entity_name}' ({entity_type}) — text length: {len(original_text)}")
+
+        # Build related entities and relations for this entity
+        related_entities = []
+        entity_relations = []
+        for rel in relations:
+            if rel.get("sourceId") == entity_id or rel.get("targetId") == entity_id:
+                entity_relations.append(rel)
+                for ent in entities:
+                    if (
+                        (ent.get("id") == rel.get("sourceId") or ent.get("id") == rel.get("targetId"))
+                        and ent.get("id") != entity_id
+                        and not any(e["id"] == ent["id"] for e in related_entities)
+                    ):
+                        related_entities.append({
+                            "id": ent["id"],
+                            "name": ent.get("name", "?"),
+                            "type": ent.get("type", "?"),
+                        })
+
+        llm_service = get_llm_service()
+        explanation = await llm_service.explain_entity(
+            entity_name=entity_name,
+            entity_type=entity_type,
+            entity_context=entity_context,
+            original_text=original_text,
+            related_entities=related_entities,
+            entity_relations=entity_relations,
+        )
+
+        if not explanation:
+            return {"success": False, "explanation": "Clé MISTRAL_API_KEY non configurée ou service indisponible."}
+
+        return {
+            "success": True,
+            "session_id": session_id,
+            "entity_id": entity_id,
+            "entity_name": entity_name,
+            "explanation": explanation.strip(),
+        }
+
+    except Exception as e:
+        logger.error(f"explain_entity error: {e}", exc_info=True)
+        return {"success": False, "explanation": f"Erreur : {str(e)}"}
+
+
+@router.post("/analytics/{session_id}/summarize")
+async def summarize_text(session_id: str, request: Dict[str, Any]) -> Dict[str, Any]:
+    """Generate an academic Mistral summary of the analysed text."""
+    try:
+        original_text = request.get("original_text", "")
+        entities = request.get("entities", [])
+        relations = request.get("relations", [])
+
+        if not original_text:
+            return {"success": False, "summary": "Aucun texte source fourni."}
+
+        llm_service = get_llm_service()
+        summary = await llm_service.generate_text_summary(
+            original_text=original_text,
+            entities=entities,
+            relations=relations,
+        )
+
+        if not summary:
+            return {"success": False, "summary": "Service Mistral non disponible."}
+
+        return {"success": True, "session_id": session_id, "summary": summary.strip()}
+
+    except Exception as e:
+        logger.error(f"summarize error: {e}", exc_info=True)
+        return {"success": False, "summary": f"Erreur : {str(e)}"}
+
+
+def _storypin_fallback(name: str, entity_type: str) -> str:
+    fallbacks = {
+        "PER": f"Je suis {name}. L'histoire m'a forgé dans le feu des événements. Ce moment changera tout ce qui viendra après.",
+        "LOC": f"Je suis {name}. Des générations entières m'ont traversé, laissant leurs traces dans mes pierres et ma mémoire.",
+        "ORG": f"Nous sommes {name}. Notre force réside dans notre unité face aux tempêtes de l'histoire.",
+        "EVT": f"Cet événement — {name} — éclate comme un coup de tonnerre. Rien ne sera plus jamais comme avant.",
+        "DATE": f"En cette époque, l'histoire s'écrit sous mes yeux. Chaque jour apporte son lot de bouleversements.",
+    }
+    return fallbacks.get(entity_type, f"Je suis {name}. Mon rôle dans ces événements est fondamental pour comprendre cette époque.")
+
+
+@router.post("/analytics/{session_id}/storypin")
+async def generate_storypin(session_id: str, request: Dict[str, Any]) -> Dict[str, Any]:
+    """Generate a first-person comic-style StoryPin narrative for a map entity."""
+    try:
+        entity_data = request.get("entity", {})
+        original_text = request.get("original_text", "")
+        entity_name = entity_data.get("name", "Inconnu")
+        entity_type = entity_data.get("type", "EVT")
+        entity_context = entity_data.get("context", "")
+
+        logger.info(f"StoryPin: '{entity_name}' ({entity_type})")
+
+        llm_service = get_llm_service()
+        narrative = await llm_service.generate_storypin_narrative(
+            entity_name=entity_name,
+            entity_type=entity_type,
+            entity_context=entity_context,
+            original_text=original_text,
+        )
+
+        if not narrative:
+            narrative = _storypin_fallback(entity_name, entity_type)
+
+        return {
+            "success": True,
+            "session_id": session_id,
+            "entity_name": entity_name,
+            "entity_type": entity_type,
+            "narrative": narrative.strip(),
+        }
+
+    except Exception as e:
+        logger.error(f"storypin error: {e}", exc_info=True)
+        entity_data = request.get("entity", {})
+        return {
+            "success": True,
+            "narrative": _storypin_fallback(
+                entity_data.get("name", "?"),
+                entity_data.get("type", "EVT"),
+            ),
+        }

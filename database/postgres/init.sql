@@ -21,6 +21,9 @@ CREATE TABLE IF NOT EXISTS users (
     institution VARCHAR(200),
     avatar_url TEXT,
     
+    -- Platform preference
+    preferred_mode VARCHAR(20) DEFAULT 'explorer' CHECK (preferred_mode IN ('explorer', 'classroom')),
+    
     -- Timestamps
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
@@ -28,11 +31,16 @@ CREATE TABLE IF NOT EXISTS users (
     
     -- Status
     is_active BOOLEAN DEFAULT true,
-    email_verified BOOLEAN DEFAULT false
+    email_verified BOOLEAN DEFAULT false,
+    
+    -- Email verification
+    verification_code VARCHAR(6),
+    verification_code_expires TIMESTAMP WITH TIME ZONE
 );
 
 CREATE INDEX idx_users_email ON users(email);
 CREATE INDEX idx_users_role ON users(role);
+CREATE INDEX idx_users_preferred_mode ON users(preferred_mode);
 
 -- ===========================================
 -- TABLE: sessions (Classroom)
@@ -392,18 +400,47 @@ $$ LANGUAGE plpgsql;
 -- DONNEES DE TEST - Phase 1 Week 3
 -- ===========================================
 
--- Utilisateur de test
-INSERT INTO users (id, email, username, password_hash, role, full_name, is_active, email_verified)
+-- Utilisateur de test: Professeur
+INSERT INTO users (id, email, username, password_hash, role, full_name, preferred_mode, is_active, email_verified)
 VALUES (
     '00000000-0000-0000-0000-000000000001',
     'professor@example.com',
     'professor_demo',
-    '$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/X4.VTtYb3P4hOL4G2', -- password: demo123
+    '$2a$12$Wft6d8iXm.7FM7wokRBqROF9TqGgmyUpWtHv7wV00IynkLXet/cRy', -- password: demo123
     'professor',
     'Professeur Demo',
+    'classroom',
     true,
     true
-);
+) ON CONFLICT (id) DO NOTHING;
+
+-- Utilisateur de test: Étudiant
+INSERT INTO users (id, email, username, password_hash, role, full_name, preferred_mode, is_active, email_verified)
+VALUES (
+    '00000000-0000-0000-0000-000000000010',
+    'student@example.com',
+    'student_demo',
+    '$2a$12$Wft6d8iXm.7FM7wokRBqROF9TqGgmyUpWtHv7wV00IynkLXet/cRy', -- password: demo123
+    'student',
+    'Étudiant Demo',
+    'classroom',
+    true,
+    true
+) ON CONFLICT (id) DO NOTHING;
+
+-- Utilisateur de test: Explorateur libre
+INSERT INTO users (id, email, username, password_hash, role, full_name, preferred_mode, is_active, email_verified)
+VALUES (
+    '00000000-0000-0000-0000-000000000011',
+    'explorer@example.com',
+    'explorer_demo',
+    '$2a$12$Wft6d8iXm.7FM7wokRBqROF9TqGgmyUpWtHv7wV00IynkLXet/cRy', -- password: demo123
+    'explorer',
+    'Explorateur Demo',
+    'explorer',
+    true,
+    true
+) ON CONFLICT (id) DO NOTHING;
 
 -- Session de test
 INSERT INTO sessions (id, name, description, professor_id, status, is_public)

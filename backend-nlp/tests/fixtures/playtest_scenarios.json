@@ -1,0 +1,24 @@
+[
+  {
+    "id": "bataille-poitiers-732",
+    "title": "La Bataille de Poitiers (732)",
+    "language": "fr",
+    "tolerance_per_type": 2,
+    "expectedEntities": { "PER": 4, "LOC": 5, "ORG": 3, "EVT": 2, "DATE": 3 },
+    "text_excerpt": "Charles Martel Poitiers Tours Abd el-Rahman 732"
+  },
+  {
+    "id": "empire-ottoman-soliman",
+    "title": "L'Empire Ottoman de Soliman le Magnifique",
+    "language": "fr",
+    "tolerance_per_type": 3,
+    "expectedEntities": { "PER": 6, "LOC": 8, "ORG": 4, "EVT": 5, "DATE": 6 }
+  },
+  {
+    "id": "napoleon-revolution-1789-1815",
+    "title": "La Révolution française et Napoléon Bonaparte",
+    "language": "fr",
+    "tolerance_per_type": 3,
+    "expectedEntities": { "PER": 8, "LOC": 9, "ORG": 5, "EVT": 7, "DATE": 7 }
+  }
+]

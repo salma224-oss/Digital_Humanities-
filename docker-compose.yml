@@ -1,6 +1,7 @@
 # ===========================================
 # THE TEMPORAL ATLAS
 # Docker Compose - Development Environment
+# Uses Mistral API instead of Ollama
 # ===========================================
 
 services:
@@ -29,7 +30,7 @@ services:
     restart: unless-stopped
 
   # -----------------------------------------
-  # BACKEND NLP - FastAPI
+  # BACKEND NLP - FastAPI (avec Mistral API)
   # -----------------------------------------
   backend-nlp:
     build:
@@ -46,13 +47,13 @@ services:
       - NEO4J_USER=neo4j
       - NEO4J_PASSWORD=temporal_atlas
       - POSTGRES_URI=postgresql://postgres:temporal@postgres:5432/temporal_atlas
-      - OLLAMA_BASE_URL=http://ollama:11434
+      - MISTRAL_API_KEY=${MISTRAL_API_KEY:-}
       - HF_HOME=/root/.cache/huggingface
       - TRANSFORMERS_CACHE=/root/.cache/huggingface
+      - FRONTEND_URLS=http://localhost:5173,http://127.0.0.1:5173
     depends_on:
       - neo4j
       - postgres
-      - ollama
     networks:
       - temporal-network
     restart: unless-stopped
@@ -78,7 +79,8 @@ services:
       - NEO4J_URI=bolt://neo4j:7687
       - NEO4J_USER=neo4j
       - NEO4J_PASSWORD=temporal_atlas
-      - FRONTEND_URL=http://localhost:5173
+      - FRONTEND_URLS=http://localhost:5173,http://127.0.0.1:5173
+      - NLP_API_URL=http://backend-nlp:8000
     depends_on:
       - postgres
       - neo4j
@@ -123,24 +125,6 @@ services:
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=temporal
       - POSTGRES_DB=temporal_atlas
-    networks:
-      - temporal-network
-    restart: unless-stopped
-
-  # -----------------------------------------
-  # OLLAMA - LLM Local
-  # -----------------------------------------
-  ollama:
-    image: ollama/ollama:latest
-    container_name: temporal-atlas-ollama
-    ports:
-      - "11434:11434"
-    volumes:
-      - ollama_data:/root/.ollama
-      - /var/run/docker.sock:/var/run/docker.sock
-    environment:
-      - OLLAMA_HOST=0.0.0.0
-      - OLLAMA_MODELS=/root/.ollama/models
     networks:
       - temporal-network
     restart: unless-stopped
@@ -193,6 +177,6 @@ volumes:
   postgres_data:
   neo4j_data:
   redis_data:
-  ollama_data:
   model_cache:
   grafana_data:
+  uploads:

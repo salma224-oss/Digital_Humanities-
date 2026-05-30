@@ -1,6 +1,4 @@
-// The Temporal Atlas - Backend API
-// Node.js + Express - Auth, Sessions, WebSockets
-
+import './config/env.js';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -8,71 +6,91 @@ import morgan from 'morgan';
 import compression from 'compression';
 import { createServer } from 'http';
 import { Server as SocketIOServer } from 'socket.io';
-import dotenv from 'dotenv';
 
-// Routes
+import { optionalAuth, authenticate } from './middleware/auth.js';
 import authRoutes from './routes/auth.js';
 import sessionRoutes from './routes/sessions.js';
 import exportRoutes from './routes/export.js';
+import analysisRoutes from './routes/analysis.js';
 
-// Socket handlers
 import { setupClassroomSocket } from './socket/classroom.js';
-
-// Middleware
 import { errorHandler } from './middleware/errorHandler.js';
-import { rateLimiter } from './middleware/rateLimiter.js';
+import { rateLimiter, authRateLimiter } from './middleware/rateLimiter.js';
+import { getDbStatus } from './db/index.js';
 
-dotenv.config();
+const defaultOrigins = ['http://localhost:5173', 'http://127.0.0.1:5173'];
+const allowedOrigins = (process.env.FRONTEND_URLS || process.env.FRONTEND_URL || defaultOrigins.join(','))
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 
 const app = express();
 const httpServer = createServer(app);
 
-// Socket.io setup
 const io = new SocketIOServer(httpServer, {
-    cors: {
-        origin: process.env.FRONTEND_URL || 'http://localhost:5173',
-        methods: ['GET', 'POST']
-    }
+  cors: {
+    origin: allowedOrigins,
+    methods: ['GET', 'POST'],
+  },
 });
 
-// Middleware
 app.use(helmet());
 app.use(cors({
-    origin: process.env.FRONTEND_URL || 'http://localhost:5173',
-    credentials: true
+  origin: allowedOrigins,
+  credentials: true,
 }));
 app.use(compression());
 app.use(morgan('dev'));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
-// Rate limiting
 app.use(rateLimiter);
 
-// Routes
-app.use('/auth', authRoutes);
-app.use('/api/sessions', sessionRoutes);
-app.use('/api/export', exportRoutes);
+// Optional auth: attaches user if valid token, doesn't block
+app.use(optionalAuth);
 
-// Health check
-app.get('/health', (req, res) => {
-    res.json({ status: 'healthy', service: 'temporal-atlas-api' });
+// Public routes (no auth required, with auth-specific rate limiting)
+app.use('/api/auth', authRateLimiter, authRoutes);
+
+// Protected routes (require authentication)
+app.use('/api/sessions', authenticate, sessionRoutes);
+app.use('/api/export', authenticate, exportRoutes);
+app.use('/api/analysis', analysisRoutes);
+
+app.get('/', (req, res) => {
+  res.json({
+    name: 'The Temporal Atlas API',
+    status: 'running',
+    routes: ['/auth', '/api/sessions', '/api/export', '/health'],
+  });
 });
 
-// Socket.io - Classroom
+app.get('/health', (req, res) => {
+  const database = getDbStatus();
+  const appStatus = !database.initialized
+    ? 'starting'
+    : database.connected
+      ? 'healthy'
+      : 'degraded';
+  const statusCode = database.connected ? 200 : 503;
+
+  res.status(statusCode).json({
+    status: appStatus,
+    service: 'temporal-atlas-api',
+    database,
+  });
+});
+
 setupClassroomSocket(io);
 
-// Error handling
 app.use(errorHandler);
-
-// Make io accessible to routes
 app.set('io', io);
 
 const PORT = process.env.PORT || 3000;
 
 httpServer.listen(PORT, () => {
-    console.log(`The Temporal Atlas API running on port ${PORT}`);
-    console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
+  console.log(`The Temporal Atlas API running on port ${PORT}`);
+  console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
 });
 
 export { app, io };

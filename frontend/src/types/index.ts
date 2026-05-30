@@ -24,12 +24,16 @@ export interface Entity {
 
 export interface Relation {
   id: string
-  sourceId: string
-  targetId: string
+  // Backend returns entity names (sourceName/targetName), not IDs
+  sourceName: string
+  targetName: string
+  // Legacy / optional — may be set by frontend graph fallback
+  sourceId?: string
+  targetId?: string
   type: string
   confidence: number
   source: string // 'rebel', 'llm', etc.
-  sessionId: string
+  sessionId?: string
 }
 
 export interface NERResult {
@@ -152,6 +156,15 @@ export interface WhatIfRequest {
   }
 }
 
+export interface PropagateRequest {
+  sessionId: string
+  entityId: string
+  parameters?: {
+    maxDepth?: number
+    relationTypes?: string[]
+  }
+}
+
 export interface WhatIfResult {
   originalTimeline: TimelineEvent[]
   alternativeTimeline: TimelineEvent[]
@@ -191,9 +204,13 @@ export interface Session {
   id: string
   name: string
   description?: string
+  niveau?: string
+  matiere?: string
   professorId: string
   status: 'active' | 'paused' | 'completed' | 'archived'
   settings: SessionSettings
+  sharedAnalysis?: SessionSharedAnalysis
+  sharedAnalyses?: SessionSharedAnalysis[]
   createdAt: string
   expiresAt?: string
 }
@@ -204,6 +221,15 @@ export interface SessionSettings {
   mapStyle: 'light' | 'dark' | 'historical'
   showTimeline: boolean
   showGraph: boolean
+}
+
+export interface SessionSharedAnalysis {
+  entities: Entity[]
+  relations: Relation[]
+  graph: KnowledgeGraph
+  sessionId: string
+  sourceText?: string
+  sharedAt: string
 }
 
 export interface Participant {
@@ -231,14 +257,83 @@ export interface Annotation {
 // User Types
 // ===========================================
 
+export type UserRole = 'explorer' | 'student' | 'professor' | 'admin'
+export type AuthRole = UserRole
+export type PlatformMode = 'explorer' | 'classroom'
+export type IntakeSourceType = 'text' | 'pdf' | 'url' | 'manual'
+export type DocumentKind = 'historical-text' | 'course-material' | 'research-paper' | 'worksheet' | 'other'
+
 export interface User {
   id: string
   email: string
   username: string
-  role: 'explorer' | 'student' | 'professor' | 'admin'
+  role: UserRole
   fullName?: string
   institution?: string
   avatarUrl?: string
+}
+
+export interface AuthUser {
+  id: string
+  email: string
+  username: string
+  role: AuthRole
+  fullName?: string
+  institution?: string
+  avatarUrl?: string
+  preferredMode: PlatformMode
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface AuthProfile extends AuthUser {
+  bio?: string
+  lastLoginAt?: string
+}
+
+export interface AuthRegisterPayload {
+  email: string
+  password: string
+  username: string
+  fullName?: string
+  role?: AuthRole
+  institution?: string
+  preferredMode?: PlatformMode
+}
+
+export interface AuthLoginPayload {
+  email: string
+  password: string
+}
+
+export interface AuthResult {
+  success: boolean
+  user: AuthUser
+  token: string
+  refreshToken?: string
+  preferredMode: PlatformMode
+}
+
+export interface IntakePreferences {
+  sourceType: IntakeSourceType
+  documentKind?: DocumentKind
+  language?: ProcessRequest['language']
+  title?: string
+  description?: string
+  audience?: 'general' | 'student' | 'researcher' | 'educator'
+  preserveFormatting?: boolean
+  extractEntitiesFirst?: boolean
+}
+
+export interface AIInsightCard {
+  id: string
+  title: string
+  summary: string
+  category: 'temporal' | 'geospatial' | 'network' | 'pedagogical' | 'predictive' | 'custom'
+  confidence?: number
+  tags?: string[]
+  actionLabel?: string
+  actionTarget?: string
 }
 
 // ===========================================

@@ -7,8 +7,7 @@ import time
 import uuid
 import logging
 from typing import Dict, Any
-from fastapi import APIRouter, HTTPException, BackgroundTasks
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, HTTPException
 
 from app.models.schemas import (
     ProcessRequest, ProcessResponse, Entity, Relation,
@@ -22,6 +21,15 @@ from app.services.graph_service import get_graph_service
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+
+def _normalize_options(options: Dict[str, Any] | None) -> Dict[str, bool]:
+    raw_options = options or {}
+    return {
+        "extract_relations": bool(raw_options.get("extract_relations", raw_options.get("extractRelations", True))),
+        "geocode": bool(raw_options.get("geocode", True)),
+        "generate_embeddings": bool(raw_options.get("generate_embeddings", raw_options.get("generateEmbeddings", False))),
+    }
 
 
 @router.post("/process", response_model=ProcessResponse)
@@ -43,6 +51,7 @@ async def process_text(request: ProcessRequest) -> ProcessResponse:
     """
     start_time = time.time()
     processing_times = {}
+    options = _normalize_options(request.options)
     
     # Generate session ID if not provided
     session_id = request.session_id or f"session_{uuid.uuid4().hex[:8]}"
@@ -64,7 +73,7 @@ async def process_text(request: ProcessRequest) -> ProcessResponse:
         # ===== STEP 2: Relations =====
         step_start = time.time()
         relations = []
-        if request.options and request.options.get("extract_relations", True):
+        if options.get("extract_relations", True):
             try:
                 rel_service = get_relation_service()
                 relations = await rel_service.extract_relations(
@@ -80,7 +89,7 @@ async def process_text(request: ProcessRequest) -> ProcessResponse:
         # ===== STEP 3: Geocoding =====
         step_start = time.time()
         geocoded_count = 0
-        if request.options and request.options.get("geocode", True):
+        if options.get("geocode", True):
             try:
                 geo_service = get_geocoding_service()
                 entities = await geo_service.geocode_entities(entities)
@@ -106,6 +115,8 @@ async def process_text(request: ProcessRequest) -> ProcessResponse:
             
             # Get the complete graph
             graph = await graph_service.get_graph(session_id)
+            if (not graph or not graph.nodes) and entities:
+                graph = _create_simple_graph(entities, relations, session_id)
             
         except Exception as e:
             logger.warning(f"Graph storage failed: {e}")
@@ -197,16 +208,25 @@ async def process_batch(
     }
 
 
+def _normalize_key(name: str) -> str:
+    """Normalize a name to an accent-free lowercase key for graph lookup."""
+    import unicodedata
+    text = name.lower().strip()
+    text = unicodedata.normalize('NFD', text)
+    text = ''.join(c for c in text if unicodedata.category(c) != 'Mn')
+    return ' '.join(text.split())
+
+
 def _create_simple_graph(
-    entities: list[Entity], 
+    entities: list[Entity],
     relations: list[Relation],
-    session_id: str
+    session_id: str,
 ) -> KnowledgeGraph:
     """Create a simple graph from entities and relations without Neo4j."""
     nodes = []
     edges = []
-    
-    # Create nodes from entities
+    entity_name_to_id: dict[str, str] = {}
+
     for e in entities:
         nodes.append(GraphNode(
             id=e.id,
@@ -216,18 +236,26 @@ def _create_simple_graph(
                 "confidence": e.confidence,
                 "date": e.date_iso or "",
                 "latitude": e.latitude,
-                "longitude": e.longitude
-            }
+                "longitude": e.longitude,
+            },
         ))
-    
-    # Create edges from relations
+        # Index by both normalized_name and fallback key so accent variants resolve
+        key = e.normalized_name or _normalize_key(e.name)
+        entity_name_to_id[key] = e.id
+        entity_name_to_id[_normalize_key(e.name)] = e.id
+
     for r in relations:
+        source_id = entity_name_to_id.get(_normalize_key(r.source_name))
+        target_id = entity_name_to_id.get(_normalize_key(r.target_name))
+        if not source_id or not target_id or source_id == target_id:
+            continue
+
         edges.append(GraphEdge(
             id=r.id,
-            source=f"{session_id}_entity_{hash(r.source_name) % 1000}",
-            target=f"{session_id}_entity_{hash(r.target_name) % 1000}",
+            source=source_id,
+            target=target_id,
             label=r.relation_type,
-            properties={"confidence": r.confidence}
+            properties={"confidence": r.confidence},
         ))
-    
-    return KnowledgeGraph(nodes=nodes, edges=edges)
+
+    return KnowledgeGraph(nodes=nodes, edges=edges, session_id=session_id)

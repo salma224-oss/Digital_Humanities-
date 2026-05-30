@@ -4,6 +4,7 @@
  */
 
 import { create } from 'zustand'
+import { persist, createJSONStorage } from 'zustand/middleware'
 import type { Entity, Relation, KnowledgeGraph, ProcessingJob } from '@/types'
 
 interface AppState {
@@ -67,25 +68,39 @@ const initialState = {
   timelineDate: null,
 }
 
-export const useStore = create<AppState>((set) => ({
-  ...initialState,
+export const useStore = create<AppState>()(
+  persist(
+    (set) => ({
+      ...initialState,
 
-  setSessionId: (sessionId) => set({ sessionId }),
-  setCurrentJob: (currentJob) => set({ currentJob }),
-  setIsProcessing: (isProcessing) => set({ isProcessing }),
+      setSessionId: (sessionId) => set({ sessionId }),
+      setCurrentJob: (currentJob) => set({ currentJob }),
+      setIsProcessing: (isProcessing) => set({ isProcessing }),
 
-  setEntities: (entities) => set({ entities }),
-  setRelations: (relations) => set({ relations }),
-  setKnowledgeGraph: (knowledgeGraph) => set({ knowledgeGraph }),
+      setEntities: (entities) => set({ entities }),
+      setRelations: (relations) => set({ relations }),
+      setKnowledgeGraph: (knowledgeGraph) => set({ knowledgeGraph }),
 
-  setSelectedEntity: (selectedEntity) => set({ selectedEntity }),
-  setTimelineFilter: (filter) => set((state) => ({
-    timelineFilter: { ...state.timelineFilter, ...filter }
-  })),
+      setSelectedEntity: (selectedEntity) => set({ selectedEntity }),
+      setTimelineFilter: (filter) => set((state) => ({
+        timelineFilter: { ...state.timelineFilter, ...filter }
+      })),
 
-  setMapCenter: (mapCenter) => set({ mapCenter }),
-  setMapZoom: (mapZoom) => set({ mapZoom }),
-  setTimelineDate: (timelineDate) => set({ timelineDate }),
+      setMapCenter: (mapCenter) => set({ mapCenter }),
+      setMapZoom: (mapZoom) => set({ mapZoom }),
+      setTimelineDate: (timelineDate) => set({ timelineDate }),
 
-  reset: () => set(initialState),
-}))
+      reset: () => set(initialState),
+    }),
+    {
+      name: 'temporal-atlas-explorer-storage',
+      storage: createJSONStorage(() => localStorage),
+      partialize: (state) => ({
+        entities: state.entities,
+        relations: state.relations,
+        knowledgeGraph: state.knowledgeGraph,
+        sessionId: state.sessionId,
+      }),
+    }
+  )
+)

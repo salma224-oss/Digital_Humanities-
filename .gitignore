@@ -17,9 +17,10 @@ dist/
 build/
 *.egg
 
-# Jupyter Notebook
+# Jupyter Notebook (training notebooks kept under notebooks/)
 .ipynb_checkpoints
 *.ipynb
+!notebooks/**/*.ipynb
 
 # Pytest
 .pytest_cache/
@@ -28,6 +29,7 @@ htmlcov/
 
 # FastAPI
 *.log
+logs/
 
 # ===========================================
 # NODE.JS
@@ -85,6 +87,13 @@ models/
 *.h5
 *.pkl
 *.joblib
+*.safetensors
+*.bin
+!**/config.json
+!**/tokenizer*.json
+!**/training_report.json
+backend-nlp/app/models/ner_model/model.safetensors
+backend-nlp/app/models/ner_model/training_args.bin
 .cache/
 hub/
 HF_HOME/

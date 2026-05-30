@@ -57,14 +57,18 @@ async def test_root_endpoint():
         assert "The Temporal Atlas" in response.json()["name"]
 
 
+@pytest.mark.integration
+@pytest.mark.slow
 @pytest.mark.asyncio
 async def test_process_endpoint(sample_text):
-    """Test process endpoint - Phase 2"""
+    """Full pipeline — run with: pytest -m integration"""
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.post("/api/v1/process", json={"text": sample_text})
-        # Will return 200 once implemented
-        assert response.status_code in [200, 501]  # 501 = not implemented yet
-
-
-# Tests will be expanded in Phase 2 when NER pipeline is implemented
+    async with AsyncClient(transport=transport, base_url="http://test", timeout=120.0) as client:
+        response = await client.post(
+            "/api/v1/process",
+            json={"text": sample_text, "language": "fr", "options": {"geocode": False}},
+        )
+        assert response.status_code == 200
+        data = response.json()
+        assert "entities" in data
+        assert isinstance(data["entities"], list)
