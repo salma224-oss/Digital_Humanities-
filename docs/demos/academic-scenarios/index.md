@@ -1,5 +1,9 @@
 # Academic demo scenarios
 
+<p align="center">
+  <img src="images/demo_napoleon.svg" alt="Napoleon demo scenario" width="700">
+</p>
+
 Trois textes intégrés dans `frontend/src/data/historicalScenarios.ts` pour démonstrations et playtests avec enseignants.
 
 ## Scénarios

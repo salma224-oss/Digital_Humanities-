@@ -1,5 +1,9 @@
 # Knowledge graph
 
+<p align="center">
+  <img src="images/03_knowledge_graph.svg" alt="Knowledge graph" width="700">
+</p>
+
 Deux niveaux de graphe coexistent dans le projet :
 
 | Vue | Usage | Composant |

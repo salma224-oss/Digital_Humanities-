@@ -1,5 +1,9 @@
 # What-If engine
 
+<p align="center">
+  <img src="images/04_whatif_panel.svg" alt="What-If panel" width="700">
+</p>
+
 Simulation **contrefactuelle** : l'utilisateur formule une hypothèse alternative ; le système produit conséquences structurées à partir du contexte du knowledge graph.
 
 ## Implémentation réelle

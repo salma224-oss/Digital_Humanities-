@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="460" viewBox="0 0 800 460">
+  <rect width="800" height="460" fill="#0f172a" rx="10"/>
+  <rect x="0" y="0" width="800" height="46" fill="#1e293b" rx="10"/>
+  <rect x="0" y="36" width="800" height="10" fill="#1e293b"/>
+  <circle cx="22" cy="23" r="6" fill="#ef4444" opacity="0.8"/>
+  <circle cx="40" cy="23" r="6" fill="#eab308" opacity="0.8"/>
+  <circle cx="58" cy="23" r="6" fill="#22c55e" opacity="0.8"/>
+  <text x="400" y="29" text-anchor="middle" fill="#94a3b8" font-size="13" font-family="system-ui" font-weight="600">Temporal Atlas &#x2014; Carte g&#233;ospatiale + Timeline D3</text>
+  <rect x="12" y="54" width="776" height="290" fill="#1a2744" rx="8"/>
+  <ellipse cx="200" cy="160" rx="120" ry="80" fill="#1e3a5f" opacity="0.5"/>
+  <ellipse cx="500" cy="180" rx="160" ry="90" fill="#1e3a5f" opacity="0.4"/>
+  <line x1="12" y1="120" x2="788" y2="120" stroke="#ffffff" stroke-width="0.3" opacity="0.1"/>
+  <line x1="12" y1="190" x2="788" y2="190" stroke="#ffffff" stroke-width="0.3" opacity="0.1"/>
+  <line x1="400" y1="54" x2="400" y2="344" stroke="#ffffff" stroke-width="0.3" opacity="0.1"/>
+  <circle cx="240" cy="175" r="12" fill="#ef4444" opacity="0.9"/>
+  <circle cx="240" cy="175" r="18" fill="#ef4444" opacity="0.2"/>
+  <text x="240" y="179" text-anchor="middle" fill="#fff" font-size="8" font-family="system-ui" font-weight="700">P</text>
+  <rect x="256" y="162" width="70" height="24" fill="#1e293b" rx="4" opacity="0.9"/>
+  <text x="291" y="178" text-anchor="middle" fill="#f8fafc" font-size="9" font-family="system-ui" font-weight="600">Poitiers</text>
+  <circle cx="300" cy="130" r="10" fill="#ef4444" opacity="0.9"/>
+  <circle cx="300" cy="130" r="16" fill="#ef4444" opacity="0.2"/>
+  <rect x="315" y="120" width="48" height="20" fill="#1e293b" rx="4" opacity="0.9"/>
+  <text x="339" y="134" text-anchor="middle" fill="#f8fafc" font-size="9" font-family="system-ui">Paris</text>
+  <circle cx="190" cy="240" r="9" fill="#ef4444" opacity="0.9"/>
+  <circle cx="190" cy="240" r="15" fill="#ef4444" opacity="0.2"/>
+  <rect x="205" y="231" width="56" height="20" fill="#1e293b" rx="4" opacity="0.9"/>
+  <text x="233" y="245" text-anchor="middle" fill="#f8fafc" font-size="9" font-family="system-ui">Tol&#232;de</text>
+  <circle cx="560" cy="195" r="9" fill="#ef4444" opacity="0.9"/>
+  <circle cx="560" cy="195" r="15" fill="#ef4444" opacity="0.2"/>
+  <rect x="574" y="186" width="58" height="20" fill="#1e293b" rx="4" opacity="0.9"/>
+  <text x="603" y="200" text-anchor="middle" fill="#f8fafc" font-size="9" font-family="system-ui">Damas</text>
+  <circle cx="490" cy="150" r="9" fill="#ef4444" opacity="0.9"/>
+  <circle cx="490" cy="150" r="15" fill="#ef4444" opacity="0.2"/>
+  <rect x="504" y="141" width="106" height="20" fill="#1e293b" rx="4" opacity="0.9"/>
+  <text x="557" y="155" text-anchor="middle" fill="#f8fafc" font-size="9" font-family="system-ui">Constantinople</text>
+  <polyline points="560,195 490,150 300,130 240,175 190,240" fill="none" stroke="#22d3ee" stroke-width="1.5" stroke-dasharray="6,4" opacity="0.6"/>
+  <rect x="628" y="62" width="152" height="76" fill="#0f172a" rx="6" opacity="0.9" stroke="#334155"/>
+  <text x="640" y="80" fill="#64748b" font-size="9" font-family="system-ui" font-weight="600">L&#201;GENDE</text>
+  <circle cx="644" cy="96" r="5" fill="#ef4444"/>
+  <text x="654" y="100" fill="#94a3b8" font-size="9" font-family="system-ui">Lieu g&#233;olocalis&#233;</text>
+  <line x1="639" y1="116" x2="659" y2="116" stroke="#22d3ee" stroke-width="1.5" stroke-dasharray="4,3"/>
+  <text x="664" y="120" fill="#94a3b8" font-size="9" font-family="system-ui">Route historique</text>
+  <text x="640" y="132" fill="#64748b" font-size="8" font-family="system-ui">Nominatim + OSM</text>
+  <rect x="12" y="350" width="776" height="98" fill="#1e293b" rx="8"/>
+  <text x="28" y="370" fill="#64748b" font-size="10" font-family="system-ui" font-weight="600" letter-spacing="1">FRISE CHRONOLOGIQUE (D3.js)</text>
+  <line x1="40" y1="410" x2="760" y2="410" stroke="#475569" stroke-width="1.5"/>
+  <line x1="120" y1="390" x2="120" y2="410" stroke="#22d3ee" stroke-width="2"/>
+  <circle cx="120" cy="390" r="5" fill="#22d3ee"/>
+  <text x="120" y="380" text-anchor="middle" fill="#22d3ee" font-size="9" font-family="system-ui" font-weight="700">711</text>
+  <text x="120" y="426" text-anchor="middle" fill="#94a3b8" font-size="8" font-family="system-ui">Conqu&#234;te</text>
+  <line x1="280" y1="390" x2="280" y2="410" stroke="#ef4444" stroke-width="2"/>
+  <circle cx="280" cy="390" r="7" fill="#ef4444"/>
+  <text x="280" y="378" text-anchor="middle" fill="#ef4444" font-size="10" font-family="system-ui" font-weight="700">732</text>
+  <text x="280" y="426" text-anchor="middle" fill="#fca5a5" font-size="8" font-family="system-ui">Bataille</text>
+  <line x1="440" y1="390" x2="440" y2="410" stroke="#22c55e" stroke-width="2"/>
+  <circle cx="440" cy="390" r="5" fill="#22c55e"/>
+  <text x="440" y="380" text-anchor="middle" fill="#22c55e" font-size="9" font-family="system-ui" font-weight="700">751</text>
+  <text x="440" y="426" text-anchor="middle" fill="#94a3b8" font-size="8" font-family="system-ui">Carolingiens</text>
+  <line x1="600" y1="390" x2="600" y2="410" stroke="#f59e0b" stroke-width="2"/>
+  <circle cx="600" cy="390" r="5" fill="#f59e0b"/>
+  <text x="600" y="380" text-anchor="middle" fill="#f59e0b" font-size="9" font-family="system-ui" font-weight="700">768</text>
+  <text x="600" y="426" text-anchor="middle" fill="#94a3b8" font-size="8" font-family="system-ui">Charlemagne</text>
+  <rect x="272" y="395" width="16" height="20" fill="#1e293b" rx="3" stroke="#ef4444" stroke-width="1.5"/>
+</svg>

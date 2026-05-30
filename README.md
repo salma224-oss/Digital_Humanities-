@@ -1,10 +1,12 @@
-# The Temporal Atlas
+# Temporal Atlas
 
 <div align="center">
 
-**Plateforme intelligente de transformation de textes historiques en graphes de connaissances interactifs**
+<p align="center">
+  <img src="docs/assets/header-banner.svg" alt="Temporal Atlas — Plateforme d'analyse historique" width="700">
+</p>
 
-[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Status](https://img.shields.io/badge/status-beta-orange)
 [![Python](https://img.shields.io/badge/Python-3.11+-green)](https://python.org)
 [![React](https://img.shields.io/badge/React-18-61dafb)](https://react.dev)
@@ -12,634 +14,450 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.3-blue)](https://typescriptlang.org)
 [![Neo4j](https://img.shields.io/badge/Neo4j-5.18-008CC1)](https://neo4j.com)
 
-[Démarrage rapide](#démarrage-rapide) · [Architecture](#architecture) · [Pipeline NLP](#phase-2--pipeline-nlp) · [API Reference](#api-reference) · [Évaluation](#évaluation)
+**Plateforme intelligente qui transforme des textes historiques en cartes, timelines et knowledge graphs — avec modules IA (What-If, propagation, narrativisation Mistral).**
+
+*PFE 2026 — Centre d'Innovation Pédagogiques, Université Mohammed V de Rabat*
 
 </div>
 
 ---
 
+[Démarrage rapide](#démarrage-rapide) · [Installation détaillée](docs/getting-started/installation.md) · [Guides par phase](#guides-par-phase) · [Guides fonctionnalités](#guides-par-fonctionnalité) · [Démo académique](#démo-académique) · [API Reference](#api-reference)
+
+---
+
 ## Qu'est-ce que Temporal Atlas ?
 
-**Temporal Atlas** est une plateforme web académique qui transforme automatiquement des textes historiques en visualisations géospatiales et graphes de connaissances interactifs. Elle combine des modèles de NLP de pointe (CamemBERT, GLiNER, REBEL) avec des algorithmes de graphe (NetworkX, Neo4j) et une interface React moderne pour offrir une expérience d'analyse historique immersive.
+**Temporal Atlas** est une plateforme **Digital Humanities / EdTech** qui enchaîne automatiquement : extraction d'entités nommées (NER), relations historiographiques, géocodage, knowledge graph Neo4j, et visualisations interactives (Mapbox GL, D3.js, vis-network ForceAtlas2).
 
-Soumettez un texte historique. Obtenez un graphe de connaissances, une carte interactive, une simulation d'influence, et une synthèse narrative — en moins de 3 secondes.
+Chargez un texte historique. Obtenez une **carte géospatiale**, une **frise chronologique**, un **graphe de connaissances** et des **analyses IA** — en moins de 3 secondes, sans écrire de code.
+
+## Mission
+
+Démocratiser l'analyse de sources historiques pour les **enseignants**, **étudiants** et **chercheurs**, en regroupant dans une seule interface ce que les outils existants offrent de façon fragmentée : NER multilingue, visualisation géospatiale, graphe relationnel et simulation contrefactuelle.
 
 ## À qui s'adresse cette plateforme ?
 
-| Profil | Usage |
-|--------|-------|
-| **Enseignants** | Créer des sessions partagées avec les étudiants, analyser des sources historiques en classe |
-| **Étudiants** | Explorer les relations entre acteurs historiques via des visualisations interactives |
-| **Chercheurs** | Extraire des triplets (sujet, relation, objet) de corpus historiques multilingues |
-| **Explorateurs** | Analyser librement tout texte historique sans compte requis |
+| Profil | Usage principal |
+|--------|----------------|
+| **Enseignants d'histoire / géographie** | Créer des sessions Classroom, projeter la carte et le graphe en amphithéâtre |
+| **Étudiants** | Explorer une analyse partagée par le professeur en temps réel |
+| **Chercheurs** | Prototyper NER + graphe sur corpus historiques FR/EN |
+| **Encadrants / jury PFE** | Parcours documenté phase par phase avec schémas et captures |
+
+## Périmètre fonctionnel
+
+### Ce qui est implémenté
+
+- Pipeline NLP `POST /api/v1/process` — NER, relations, géocodage, graphe Neo4j
+- Carte **Mapbox GL** + slider temporel + **timeline D3**
+- **Knowledge Graph** ForceAtlas2 + Narrative Findings (hub, conflit, alliance, cluster)
+- Analytics — DBSCAN, anomalies, PageRank, patterns inter-périodes
+- **What-If** contrefactuel — hypothèse → conséquences narratives (Mistral API)
+- **Propagation BFS** sur graphe avec facteur de décroissance configurable
+- Mode **Classroom** — JWT, Socket.IO, annotations collaboratives
+- Export PDF/PNG + import PDF/PPTX/DOCX côté client et serveur
+- CI GitHub Actions + Docker Compose
+
+### Hors périmètre
+
+- GPT-4 / Claude comme LLM principal → **Mistral API** (souveraineté données académiques)
+- Double carte contrefactuelle What-If (carte modifiée vs. réelle)
+- Bibliothèque communautaire publique de corpus
 
 ---
 
-## Fonctionnalités
+## Fonctionnalités clés
 
-### Extraction d'entités nommées (NER Multi-backend)
+### 1 — Extraction d'entités nommées (NER multi-backend)
 
-Identification automatique de 14 types d'entités historiques avec 4 backends interchangeables.
+Identification automatique de **14 types d'entités historiques** avec 4 backends NER interchangeables via une seule variable d'environnement.
 
-```
-Texte : "Charles Martel remporta la bataille de Poitiers en 732 face aux Omeyyades."
-         |
-         v  Pipeline NER (CamemBERT par défaut)
-         |
-         +-- Charles Martel          --> PER  (confiance: 0.94)
-         +-- bataille de Poitiers    --> EVT  (confiance: 0.88)
-         +-- 732                     --> DATE (confiance: 0.91)
-         +-- Omeyyades               --> ORG  (confiance: 0.82)
-```
+<p align="center">
+  <img src="docs/guides/nlp-pipeline/images/01_ner_results.svg" alt="NER results panel — entities and relations extracted" width="700">
+</p>
 
-| Type | Exemples | Type | Exemples |
-|------|----------|------|----------|
-| `PER` | Napoléon, Soliman | `EVT` | Révolution française |
-| `LOC` | Anatolie, Poitiers | `TREATY` | Paix de Westphalie |
-| `ORG` | Carolingiens | `DYNASTY` | Mérovingiens |
-| `DATE` | 732, XVe siècle | `RELIGION` | Islam, Christianisme |
-| `EMPIRE` | Empire Ottoman | `MILITARY` | Grande Armée |
-| `KINGDOM` | Royaume de France | `TRADEROUTE` | Route de la Soie |
-| `CITY` | Constantinople | `BATTLE` | Waterloo |
+*Panneau Résultats : entités typées par couleur, relations extraites, temps de pipeline affiché (2.4s pour 24 entités et 8 relations).*
 
-### Graphe de connaissances interactif
+| Backend | Modèle | Langue | Cas d'usage |
+|---------|--------|--------|-------------|
+| `camembert` *(défaut)* | Jean-Baptiste/camembert-ner-with-dates | Français | Corpus historiques FR |
+| `gliner` | urchade/gliner_multi-v2.1 | Multilingue | Labels libres, zéro-shot |
+| `wikineural` | Babelscape/wikineural-multilingual-ner | 9 langues | Corpus multilingues |
+| `custom` | XLM-RoBERTa fine-tuné local | FR/EN/AR | Domaine spécifique |
 
-Knowledge Graph historique avec physique ForceAtlas2, détection de communautés géopolitiques et analyse d'influence NetworkX.
+| Type d'entité | Exemples | Type d'entité | Exemples |
+|---------------|----------|---------------|----------|
+| `PER` | Charles Martel, Napoléon | `EMPIRE` | Empire Ottoman |
+| `LOC` | Poitiers, Anatolie | `KINGDOM` | Royaume de France |
+| `ORG` | Carolingiens, Église | `MILITARY` | Grande Armée |
+| `EVT` | Révolution française | `BATTLE` | Waterloo |
+| `DATE` | 732, XVe siècle | `DYNASTY` | Mérovingiens |
+| `CITY` | Constantinople | `TREATY` | Paix de Westphalie |
+| `RELIGION` | Islam, Christianisme | `TRADEROUTE` | Route de la Soie |
 
-```
-                    [Charles Martel]
-                    PER · score: 0.91
-                   /        |        \
-           dirige /   combat|   allié_de\
-                /           |            \
-    [Francs]        [Omeyyades]        [Pépin III]
-     ORG                ORG                PER
-                         |
-                   situé_à|
-                         |
-                     [Poitiers]
-                      LOC · lat:46.58 lon:0.34
-```
-
-**13 relations canoniques :** `combat`, `dirige`, `gouverne`, `alliance`, `situé_à`, `appartient_à`, `succède_à`, `contemporain_de`, `commerce_avec`, `conquiert`, `fait_partie_de`, `allié_de`, `vassal_de`
-
-### Simulation What-If
-
-Supprimez ou ajoutez un acteur historique et observez l'impact sur le réseau :
-
-```
-Delta_S = (S_après - S_avant) / S_avant x 100%
-```
-
-### Propagation d'influence
-
-Simulez la diffusion d'un événement via BFS pondéré (facteur de décroissance δ = 0.6) :
-
-```
-Source --> voisins (score x 0.6 x confidence) --> voisins2 (score x 0.36 x confidence)
-```
-
-### Mode Salle de classe (Temps réel)
-
-Sessions partagées via Socket.IO. L'enseignant soumet une analyse — tous les étudiants connectés la reçoivent instantanément.
-
-```
-[Professeur]                            [Étudiants]
-     |                                       |
-     |-- join-session ---------------------->|
-     |-- share-analysis ------------------->| (broadcast temps réel)
-     |                            +---------+
-     |<-- annotation ------------ |étudiant1|
-     |<-- cursor-move ----------- |étudiant2|
-                                  +---------+
-```
+[→ Guide complet NLP Pipeline](docs/guides/nlp-pipeline/index.md)
 
 ---
 
-## Architecture
+### 2 — Cartographie géospatiale + Timeline D3
 
-### Vue d'ensemble — Architecture 3-tiers microservices
+Carte **Mapbox GL JS** avec marqueurs géocodés (Nominatim/OpenStreetMap), arcs entre lieux, et frise chronologique D3.js interactive avec slider temporel.
 
-```
-+---------------------------------------------------------------------+
-|                         UTILISATEUR                                  |
-|                    http://localhost:5173                             |
-+-----------------------------+---------------------------------------+
-                              |
-+-----------------------------v---------------------------------------+
-|               FRONTEND  (React 18 + Vite + TypeScript)             |
-|                                                                     |
-|   [Zustand store]   [React Query]   [React Router v6]              |
-|   état global NLP   cache HTTP      / /explorer /classroom         |
-|   + auth persist    + retry auto    /auth /verify                  |
-|                                                                     |
-|   Vite Proxy: /api/v1 --> :8000  |  /auth, /socket.io --> :3000   |
-+----------+------------------------------------------+--------------+
-           |                                          |
-           v                                          v
-+-------------------+                    +----------------------+
-|   BACKEND NLP     |                    |   BACKEND API        |
-|   FastAPI :8000   |                    |   Express.js :3000   |
-|                   |                    |                      |
-|  /api/v1/process  |                    |  /api/auth  JWT      |
-|  /api/v1/whatif   |                    |  /api/sessions CRUD  |
-|  /api/v1/propag.  |                    |  /api/export PDF     |
-|  /api/v1/analytic |                    |  /socket.io  WS      |
-|  /api/v1/extract  |                    |                      |
-+--------+----------+                    +----------+-----------+
-         |                                          |
-    +----v----+                             +-------v----+
-    |  Neo4j  |                             | PostgreSQL |
-    |  :7687  |                             |   :5432    |
-    |  Graph  |                             | Users +    |
-    |  Store  |                             | Sessions   |
-    +---------+                             +------------+
-```
+<p align="center">
+  <img src="docs/guides/geospatial-mapping/images/02_map_timeline.svg" alt="Geospatial map with geocoded markers and D3 timeline" width="700">
+</p>
 
-### Pipeline NLP — Flux de traitement séquentiel
+*Carte interactive (Mapbox GL) avec 5 lieux géolocalisés — route historique tracée automatiquement. Frise D3 avec slider de date en bas.*
 
-```
-POST /api/v1/process  { text, language, options }
-         |
-         v
-+------------------------------------------------------------+
-|  STEP 1 -- NER  (ner_service.py)              ~420ms      |
-|                                                            |
-|  NER_BACKEND=camembert (défaut)                           |
-|  Jean-Baptiste/camembert-ner-with-dates                   |
-|  --> entities: [{name, type, confidence, start, end}]     |
-+--------------------+---------------------------------------+
-                     |
-                     v
-+------------------------------------------------------------+
-|  STEP 2 -- RELATIONS  (relation_service.py)   ~680ms      |
-|                                                            |
-|  Pattern-based (FR + EN regex) + REBEL (si dispo)        |
-|  --> relations: [{source, predicate, target, confidence}] |
-+--------------------+---------------------------------------+
-                     |
-                     v
-+------------------------------------------------------------+
-|  STEP 3 -- GEOCODAGE  (geocoding_service.py)   ~95ms      |
-|                                                            |
-|  Nominatim API + TTLCache(maxsize=1024, ttl=86400s)       |
-|  --> entities enrichies: latitude, longitude              |
-+--------------------+---------------------------------------+
-                     |
-                     v
-+------------------------------------------------------------+
-|  STEP 4 -- KNOWLEDGE GRAPH  (graph_service.py)  ~35ms     |
-|                                                            |
-|  Neo4j AsyncGraphDatabase (MERGE upsert)                  |
-|  Fallback: graphe en mémoire si Neo4j indisponible        |
-|  --> KnowledgeGraph: {nodes[], edges[], session_id}       |
-+--------------------+---------------------------------------+
-                     |
-                     v
-         ProcessResponse
-         { entities, relations, graph,
-           processing_times, metadata }
-         Total: ~2.4s (CPU, texte 500 mots)
-```
+**Géocodage :** Les entités de type `LOC` et `CITY` sont résolues vers des coordonnées GPS via l'API Nominatim. Un cache `TTLCache` (maxsize=1024, TTL=24h) évite les appels redondants et réduit la latence de 95ms à <5ms pour les toponymes récurrents.
 
-### Architecture Frontend — Flux de données
-
-```
-main.tsx
-  +-- App.tsx
-        +-- ErrorBoundary           (capture toutes les erreurs JS)
-        +-- QueryClientProvider     (React Query - cache + retry)
-        +-- BrowserRouter
-              +-- AuthInitializer   (vérifie JWT localStorage au démarrage)
-              +-- MainLayout
-                    +-- Navbar      (login / logout / badge rôle)
-                    +-- Routes
-                          +-- /             --> HomePage
-                          +-- /auth         --> LoginForm + RegisterForm
-                          +-- /explorer     --> ImprovedExplorerPage [PRINCIPAL]
-                          +-- /classroom    --> ClassroomPage (Socket.IO)
-                    +-- Footer
-        +-- Toaster                 (notifications toast)
-
-ImprovedExplorerPage
-  +-- État local (useState)
-  |     text · language · activeTab · analysisDuration
-  +-- État global (Zustand - persist localStorage)
-  |     entities · relations · knowledgeGraph · sessionId · isProcessing
-  +-- État auth (Zustand - persist localStorage)
-  |     user · token · role · isAuthenticated
-  +-- useMutation (React Query)
-  |     POST /api/v1/process --> onSuccess --> update Zustand store
-  +-- Panneau gauche
-  |     Zone texte · import PDF/TXT/DOCX/PPTX · bouton analyser
-  +-- Panneau droit -- 6 onglets (React.lazy + Suspense)
-        +-- ResultsPanel          --> tableau entités (immédiat)
-        +-- MapView               --> Mapbox GL       (lazy)
-        +-- HistoricalGraphView   --> vis-network FA2 (lazy)
-        +-- WhatIfPanel           --> simulation      (lazy)
-        +-- PropagationPanel      --> BFS diffusion   (lazy)
-        +-- SummaryPanel          --> Mistral LLM     (lazy)
-```
+[→ Guide complet Cartographie](docs/guides/geospatial-mapping/index.md)
 
 ---
 
-## Structure du projet
+### 3 — Knowledge Graph historique (vis-network ForceAtlas2)
+
+Graphe interactif **vis-network** avec physique ForceAtlas2, 14 types de nœuds colorés, 13 relations canoniques, filtrage dynamique, et panneau **Narrative Findings** qui identifie automatiquement hubs, conflits et alliances.
+
+<p align="center">
+  <img src="docs/guides/knowledge-graph/images/03_knowledge_graph.svg" alt="Knowledge Graph with ForceAtlas2 physics and Narrative Findings" width="700">
+</p>
+
+*Graphe ForceAtlas2 (24 nœuds, 18 arcs) — panneau droit : findings automatiques (hub Charles Martel, conflit Francs/Omeyyades). Score d'influence composite affiché par nœud.*
+
+**Score d'influence composite (NetworkX) :**
 
 ```
-temporal-atlas/
-|
-+-- frontend/                      # React 18 + Vite + TypeScript
-|   +-- src/
-|   |   +-- main.tsx               # Point d'entrée
-|   |   +-- App.tsx                # Routes + providers + Navbar
-|   |   +-- pages/
-|   |   |   +-- ImprovedExplorerPage.tsx   # Page principale d'analyse
-|   |   |   +-- ClassroomPage.tsx          # Mode salle de classe
-|   |   |   +-- AuthPage.tsx               # Login / Register
-|   |   |   +-- HomePage.tsx               # Page d'accueil
-|   |   +-- components/
-|   |   |   +-- HistoricalGraph/
-|   |   |   |   +-- HistoricalGraphView.tsx # vis-network ForceAtlas2
-|   |   |   |   +-- GraphFindings.tsx       # Analyse communautés
-|   |   |   +-- Map/MapView.tsx             # Mapbox GL
-|   |   |   +-- Timeline/TimelineView.tsx   # D3.js timeline
-|   |   |   +-- WhatIf/WhatIfPanel.tsx      # Simulation contrefactuelle
-|   |   |   +-- Propagation/PropagationPanel.tsx
-|   |   |   +-- Summary/SummaryPanel.tsx    # Narrativisation Mistral
-|   |   |   +-- History/HistoryPanel.tsx    # Historique local
-|   |   |   +-- ResultsPanel.tsx            # Tableau entités
-|   |   +-- store/
-|   |   |   +-- index.ts           # Zustand état NLP (persist)
-|   |   |   +-- authStore.ts       # Zustand auth JWT (persist)
-|   |   +-- services/
-|   |   |   +-- api.ts             # Axios client centralisé
-|   |   |   +-- historicalGraphApi.ts
-|   |   |   +-- historyStore.ts    # Historique local (localStorage)
-|   |   +-- types/                 # TypeScript types partagés
-|   +-- vite.config.ts             # Proxy + manualChunks (6 vendors)
-|   +-- package.json
-|
-+-- backend-nlp/                   # FastAPI + Python 3.11
-|   +-- app/
-|   |   +-- main.py                # FastAPI + lifespan + CORS
-|   |   +-- routers/
-|   |   |   +-- process.py         # POST /api/v1/process (pipeline)
-|   |   |   +-- whatif.py          # POST /api/v1/whatif
-|   |   |   +-- propagation.py     # POST /api/v1/propagation
-|   |   |   +-- analytics.py       # GET  /api/v1/analytics/{id}
-|   |   |   +-- extract.py         # POST /api/v1/extract (PPTX/DOCX)
-|   |   |   +-- historical_graph.py
-|   |   |   +-- health.py
-|   |   +-- services/
-|   |   |   +-- ner_service.py           # NER multi-backend
-|   |   |   +-- relation_service.py      # REBEL + patterns
-|   |   |   +-- geocoding_service.py     # Nominatim + cache
-|   |   |   +-- graph_service.py         # Neo4j AsyncDriver
-|   |   |   +-- llm_service.py           # Mistral API
-|   |   |   +-- propagation_service.py   # BFS diffusion
-|   |   |   +-- clustering_service.py    # NetworkX communities
-|   |   +-- models/schemas.py            # Pydantic models
-|   +-- requirements.txt
-|   +-- .env.example
-|
-+-- backend-api/                   # Express.js + Node.js
-|   +-- src/
-|   |   +-- index.js               # Express + Socket.IO server
-|   |   +-- routes/
-|   |   |   +-- auth.js            # POST /api/auth/login|register
-|   |   |   +-- sessions.js        # CRUD /api/sessions
-|   |   |   +-- export.js          # POST /api/export/pdf|json
-|   |   +-- socket/
-|   |   |   +-- classroom.js       # Socket.IO events temps réel
-|   |   +-- middleware/
-|   |       +-- auth.js            # JWT verify
-|   |       +-- rateLimiter.js     # express-rate-limit
-|   |       +-- errorHandler.js
-|   +-- package.json
-|
-+-- .gitignore
-+-- .env.example
-+-- README.md
+S(v) = 0.40 × degree_norm(v)
+     + 0.35 × betweenness_norm(v)
+     + 0.25 × pagerank_norm(v)
 ```
+
+**6 types de Narrative Findings :** `hub`, `broker`, `alliance`, `conflict`, `cluster`, `hierarchy`
+
+[→ Guide complet Knowledge Graph](docs/guides/knowledge-graph/index.md)
+
+---
+
+### 4 — Moteur What-If (simulation contrefactuelle)
+
+Supprimez ou ajoutez un acteur historique — le système recalcule les métriques du graphe et génère via **Mistral API** (`mistral-small-latest`) les conséquences narratives à court, moyen et long terme.
+
+<p align="center">
+  <img src="docs/guides/what-if-engine/images/04_whatif_panel.svg" alt="What-If counterfactual panel with Mistral narrative" width="700">
+</p>
+
+*Scénario « Et si Charles Martel avait perdu à Poitiers ? » — impact réseau ΔS = −87.3%, timeline modifiée, 3 horizons temporels narratifs générés par Mistral.*
+
+**Impact quantifié :**
+
+```
+ΔS = (S_après − S_avant) / S_avant × 100%
+```
+
+[→ Guide complet What-If Engine](docs/guides/what-if-engine/index.md)
+
+---
+
+### 5 — Propagation d'influence (BFS pondéré)
+
+Simulez la diffusion d'un événement historique dans le réseau d'entités. Le moteur BFS pondéré propage l'influence avec un facteur de décroissance configurable à chaque degré de séparation.
+
+<p align="center">
+  <img src="docs/guides/propagation-engine/images/05_propagation.svg" alt="BFS propagation engine with decay factor" width="700">
+</p>
+
+*Diffusion depuis « Bataille de Poitiers » (score=1.0) — profondeur 1 (0.6), profondeur 2 (0.36). 7 entités atteintes au seuil min=0.05.*
+
+**Algorithme BFS pondéré :**
+```
+score(voisin) = score(source) × δ × confidence(arc)
+δ = 0.6 (décroissance par défaut, configurable)
+seuil_min = 0.05 (entités sous ce seuil filtrées)
+```
+
+[→ Guide complet Propagation](docs/guides/propagation-engine/index.md)
+
+---
+
+### 6 — Mode Salle de Classe (Socket.IO temps réel)
+
+Un professeur crée une session (code à 4 caractères) — les étudiants rejoignent, reçoivent instantanément l'analyse partagée via Socket.IO, et peuvent envoyer des annotations collaboratives.
+
+<p align="center">
+  <img src="docs/guides/classroom-mode/images/06_classroom.svg" alt="Classroom mode — real-time Socket.IO session" width="700">
+</p>
+
+*Dashboard professeur (gauche) : sessions actives, liste participants. Centre : graphe partagé en temps réel. Vue étudiant (droite) : résultats reçus + zone annotation.*
+
+**Événements Socket.IO :**
+
+| Événement | Émetteur | Récepteur | Description |
+|-----------|----------|-----------|-------------|
+| `join-session` | Client | Serveur | Rejoindre par code |
+| `share-analysis` | Professeur | Serveur | Partager l'analyse |
+| `analysis-shared` | Serveur | Tous étudiants | Broadcast résultats |
+| `annotation` | Étudiant | Serveur | Envoi annotation |
+| `request-sync` | Client tardif | Serveur | Récupérer état actuel |
+| `user-joined/left` | Serveur | Tous | Mise à jour participants |
+
+[→ Guide complet Classroom](docs/guides/classroom-mode/index.md)
+
+---
+
+## Guides par phase
+
+Chaque phase du PFE dispose d'un **guide détaillé** avec objectifs, livrables, schémas et captures — pour l'encadrant et le rapport.
+
+<p align="center">
+  <img src="docs/phases/phase-2/images/phase2_pipeline.svg" alt="Phases du PFE — vue d'ensemble" width="700">
+</p>
+
+| Phase | Période | Contenu | Guide |
+|-------|---------|---------|-------|
+| **Phase 1** | Mois 1–2 | Recherche bibliographique, conception UML, choix technologiques | [Guide Phase 1](docs/phases/phase-1/index.md) |
+| **Phase 2** | Mois 3 | Pipeline NLP : NER, relations, géocodage, Neo4j | [Guide Phase 2](docs/phases/phase-2/index.md) |
+| **Phase 3** | Mois 4 | Modules IA : What-If, propagation, narrativisation Mistral | [Guide Phase 3](docs/phases/phase-3/index.md) |
+| **Phase 4** | Mois 5 | Mode Classroom, export PDF/PNG, authentification JWT | [Guide Phase 4](docs/phases/phase-4/index.md) |
+| **Phase 5** | Mois 6 | Tests, lazy loading, bundle splitting, documentation finale | [Guide Phase 5](docs/phases/phase-5/index.md) |
+
+[→ Index complet des phases](docs/phases/README.md)
+
+---
+
+## Démo académique
+
+Trois textes historiques préchargés pour démonstration en soutenance ou en cours.
+
+| Scénario | Période | Entités | Relations | F1 macro | Recommandé |
+|----------|---------|---------|-----------|----------|------------|
+| [Bataille de Poitiers (732)](docs/demos/academic-scenarios/index.md) | VIIIe s. | 24 | 18 | 0.85 | Démo intermédiaire |
+| [Empire ottoman — Soliman](docs/demos/academic-scenarios/index.md) | XVIe s. | 31 | 27 | 0.83 | Démo avancée |
+| [Révolution & Napoléon](docs/demos/academic-scenarios/index.md) | XVIIIe–XIXe s. | 42 | 38 | 0.85 | ⭐ **Recommandé soutenance** |
+
+[→ Documentation complète des scénarios](docs/demos/academic-scenarios/index.md)
 
 ---
 
 ## Démarrage rapide
 
-### Prérequis
-
-| Outil | Version | Usage |
-|-------|---------|-------|
-| Python | 3.11+ | Backend NLP |
-| Node.js | 18+ | Backend API + Frontend |
-| Neo4j | 5.x | Graphe de connaissances (optionnel) |
-| PostgreSQL | 14+ | Utilisateurs et sessions |
-
-### Installation
-
-**1. Cloner le dépôt**
+### Option 1 — Docker (recommandé)
 
 ```bash
-git clone https://github.com/VOTRE-USERNAME/temporal-atlas.git
+git clone <repo-url> temporal-atlas
 cd temporal-atlas
-```
 
-**2. Backend NLP**
-
-```bash
-cd backend-nlp
-
-# Créer l'environnement virtuel
-python -m venv .venv
-.venv\Scripts\activate          # Windows
-# source .venv/bin/activate     # Linux/Mac
-
-# Installer les dépendances
-pip install -r requirements.txt
-
-# Configurer les variables d'environnement
+# Copier les fichiers de configuration
 cp .env.example .env
+cp frontend/.env.example frontend/.env
+cp backend-api/.env.example backend-api/.env
+cp backend-nlp/.env.example backend-nlp/.env
+
+# Éditer les clés obligatoires
+# MISTRAL_API_KEY, VITE_MAPBOX_ACCESS_TOKEN, JWT_SECRET
+
+docker compose up -d --build
 ```
 
-**3. Backend API**
+| Service | URL | Description |
+|---------|-----|-------------|
+| Frontend | http://localhost:5173 | Interface React |
+| API NLP | http://localhost:8000 | FastAPI + Swagger |
+| API Backend | http://localhost:3000 | Express.js |
+| Neo4j Browser | http://localhost:7474 | Base graphe |
 
-```bash
-cd backend-api
-npm install
-cp .env.example .env
-```
-
-**4. Frontend**
-
-```bash
-cd frontend
-npm install
-```
-
-### Configuration
-
-**`backend-nlp/.env`**
-```env
-NER_BACKEND=camembert
-NEO4J_URI=bolt://localhost:7687
-NEO4J_USER=neo4j
-NEO4J_PASSWORD=votre-mdp
-MISTRAL_API_KEY=votre-cle-mistral
-FRONTEND_URLS=http://localhost:5173
-```
-
-**`backend-api/.env`**
-```env
-DATABASE_URL=postgresql://user:password@localhost:5432/temporal_atlas
-JWT_SECRET=votre-secret-jwt-fort
-JWT_EXPIRES_IN=7d
-FRONTEND_URLS=http://localhost:5173
-PORT=3000
-```
-
-### Lancement
-
-Ouvrir **3 terminaux** :
+### Option 2 — Développement local (3 terminaux)
 
 ```bash
 # Terminal 1 — Backend NLP (port 8000)
 cd backend-nlp
-.venv\Scripts\activate
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+python -m venv .venv && .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env   # configurer MISTRAL_API_KEY
+uvicorn app.main:app --reload --port 8000
 ```
 
 ```bash
 # Terminal 2 — Backend API (port 3000)
 cd backend-api
+npm install
+cp .env.example .env   # configurer DATABASE_URL, JWT_SECRET
 npm run dev
 ```
 
 ```bash
 # Terminal 3 — Frontend (port 5173)
 cd frontend
+npm install
 npm run dev
+# → http://localhost:5173
 ```
 
-Ouvrir **http://localhost:5173**
-
-> **Ordre recommandé :** backend-nlp en premier (chargement modèles NLP ~30s), puis backend-api, puis frontend.
+> **Ordre de démarrage :** backend-nlp en premier (chargement des modèles NLP ~30s), puis backend-api, puis frontend.
 
 ### Vérification
 
 ```bash
 curl http://localhost:8000/health
-# {"status":"healthy","service":"temporal-atlas-nlp"}
+# {"status":"healthy","service":"temporal-atlas-nlp","version":"0.2.0-alpha"}
 
 curl http://localhost:3000/health
 # {"status":"healthy","service":"temporal-atlas-api"}
 
 # Documentation Swagger interactive
-# http://localhost:8000/docs
+# → http://localhost:8000/docs
 ```
 
 ---
 
-## Phase 1 — Interface et authentification
-
-### Système d'authentification
+## Architecture système
 
 ```
-POST /api/auth/register  -->  Création compte (username, email, password, role)
-POST /api/auth/login     -->  JWT access token + refresh token
-GET  /api/auth/me        -->  Profil utilisateur (vérifié au démarrage)
-POST /api/auth/logout    -->  Révocation token
+┌─────────────────────────────────────────────────────────────────────┐
+│                  NAVIGATEUR  http://localhost:5173                  │
+│                                                                     │
+│  React 18 + TypeScript + Vite                                       │
+│  ┌──────────┐ ┌──────────────┐ ┌───────────────────────────────┐   │
+│  │ Zustand  │ │ React Query  │ │ React Router v6               │   │
+│  │ (persist)│ │ (cache HTTP) │ │ / /explorer /classroom /auth  │   │
+│  └──────────┘ └──────────────┘ └───────────────────────────────┘   │
+│                                                                     │
+│  6 vues lazy-loaded (vis-network · Mapbox GL · D3 · Mistral)       │
+└──────────────┬──────────────────────────────┬───────────────────────┘
+               │  Vite Proxy /api/v1           │  Vite Proxy /auth,/socket.io
+               ▼                              ▼
+┌──────────────────────┐         ┌──────────────────────────┐
+│   BACKEND NLP        │         │   BACKEND API             │
+│   FastAPI  :8000     │         │   Express.js  :3000       │
+│                      │         │                           │
+│  POST /api/v1/process│         │  POST /api/auth/login     │
+│  POST /api/v1/whatif │         │  GET  /api/sessions       │
+│  POST /api/v1/propag.│         │  POST /api/export/pdf     │
+│  GET  /api/v1/analyt.│         │  WS   /socket.io          │
+│  POST /api/v1/extract│         │                           │
+│                      │         │  JWT · Helmet · CORS      │
+│  Lifespan: pré-charge│         │  Rate limiting · Morgan   │
+│  modèles au démarrage│         │                           │
+└───────────┬──────────┘         └──────────┬────────────────┘
+            │                               │
+       ┌────▼────┐                   ┌──────▼──────┐
+       │  Neo4j  │                   │ PostgreSQL   │
+       │  :7687  │                   │   :5432      │
+       │ Graphe  │                   │ Users        │
+       │ upsert  │                   │ Sessions     │
+       │  MERGE  │                   │ Tokens       │
+       └─────────┘                   └─────────────┘
 ```
 
-**4 rôles disponibles :**
-
-| Rôle | Accès | Description |
-|------|-------|-------------|
-| `explorer` | `/explorer` | Analyse libre |
-| `student` | `/explorer` + `/classroom` | Étudiant connecté |
-| `professor` | `/explorer` + `/classroom` | Création et partage de sessions |
-| `admin` | Tout | Administration complète |
-
----
-
-## Phase 2 — Pipeline NLP
-
-### NER Multi-backend
-
-| Backend | Modèle | Force |
-|---------|--------|-------|
-| `camembert` (défaut) | Jean-Baptiste/camembert-ner-with-dates | Meilleur pour le français |
-| `gliner` | urchade/gliner_multi-v2.1 | Zéro-shot, labels libres |
-| `wikineural` | Babelscape/wikineural-multilingual-ner | 9 langues |
-| `custom` | XLM-RoBERTa fine-tuné local | Domaine spécifique |
-
-### Score d'influence composite
+### Pipeline NLP — Flux détaillé
 
 ```
-S_influence(v) = 0.40 x degree_norm(v)
-               + 0.35 x betweenness_norm(v)
-               + 0.25 x pagerank_norm(v)
-```
-
-| Métrique | Poids | Signification |
-|----------|-------|---------------|
-| Degree | 40% | Nombre de connexions directes |
-| Betweenness | 35% | Fréquence comme intermédiaire dans les chemins |
-| PageRank | 25% | Importance pondérée par le prestige des voisins |
-
-### API principale
-
-```http
-POST /api/v1/process
-Content-Type: application/json
-
-{
-  "text": "Votre texte historique...",
-  "language": "fr",
-  "options": {
-    "extractRelations": true,
-    "geocode": true,
-    "generateEmbeddings": false
-  }
-}
-```
-
-**Réponse :**
-```json
-{
-  "success": true,
-  "session_id": "session_a1b2c3d4",
-  "entities": [
-    { "name": "Charles Martel", "type": "PER", "confidence": 0.94 }
-  ],
-  "relations": [
-    { "source_name": "Charles Martel", "relation_type": "combat",
-      "target_name": "Omeyyades", "confidence": 0.82 }
-  ],
-  "graph": { "nodes": [...], "edges": [...] },
-  "processing_time": {
-    "ner": 0.42, "relations": 0.68, "geocoding": 0.09,
-    "graph": 0.04, "total": 1.23
-  }
-}
+POST /api/v1/process  {text, language, options}
+          │
+          ▼  ~420ms
+┌─────────────────────────────────────────────┐
+│  ÉTAPE 1 — NER  (ner_service.py)            │
+│  NER_BACKEND=camembert (Jean-Baptiste/...)  │
+│  → entities: [{name, type, confidence}]     │
+└──────────────────────┬──────────────────────┘
+                       │  ~680ms
+          ▼
+┌─────────────────────────────────────────────┐
+│  ÉTAPE 2 — RELATIONS  (relation_service.py) │
+│  Patterns regex FR/EN + REBEL (si dispo)   │
+│  → relations: [{source, pred, target, conf}]│
+└──────────────────────┬──────────────────────┘
+                       │  ~95ms (cache chaud <5ms)
+          ▼
+┌─────────────────────────────────────────────┐
+│  ÉTAPE 3 — GÉOCODAGE (geocoding_service.py) │
+│  Nominatim + TTLCache(1024, ttl=86400)      │
+│  → entities enrichies: lat, lon             │
+└──────────────────────┬──────────────────────┘
+                       │  ~35ms
+          ▼
+┌─────────────────────────────────────────────┐
+│  ÉTAPE 4 — GRAPH  (graph_service.py)        │
+│  Neo4j MERGE upsert (AsyncGraphDatabase)    │
+│  Fallback: NetworkX en mémoire              │
+│  → KnowledgeGraph: {nodes[], edges[]}       │
+└──────────────────────┬──────────────────────┘
+                       │
+          ▼  Total ~2.4s (CPU, 500 mots)
+    ProcessResponse {entities, relations, graph,
+                     processing_times, metadata}
 ```
 
 ---
 
-## Phase 3 — Graphe de connaissances
+## Guides par fonctionnalité
 
-### Stockage Neo4j
+| Guide | Description |
+|-------|-------------|
+| [NLP Pipeline](docs/guides/nlp-pipeline/index.md) | NER multi-backend, REBEL, géocodage |
+| [Cartographie](docs/guides/geospatial-mapping/index.md) | Mapbox GL, Nominatim, timeline D3 |
+| [Knowledge Graph](docs/guides/knowledge-graph/index.md) | vis-network, ForceAtlas2, NetworkX |
+| [What-If Engine](docs/guides/what-if-engine/index.md) | Simulation contrefactuelle, Mistral |
+| [Propagation](docs/guides/propagation-engine/index.md) | BFS pondéré, décroissance, SIR |
+| [Classroom](docs/guides/classroom-mode/index.md) | Socket.IO, rôles, annotations |
+| [Analytics](docs/guides/analytics/index.md) | PageRank, DBSCAN, anomalies |
+| [Export & Synthèse](docs/guides/export-and-summary/index.md) | PDF, PNG, narrativisation |
+| [StoryPin](docs/guides/storypin/index.md) | Épingles narratives sur la carte |
+| [Tests & Validation](docs/guides/testing-validation.md) | Pytest, benchmark, métriques |
 
-```cypher
--- Nœud entité (upsert MERGE)
-MERGE (n:Entity {text: $text, label: $label})
-ON CREATE SET n.id = $id, n.created_at = timestamp()
-ON MATCH  SET n.updated_at = timestamp()
+### Référence
 
--- Relation typée (upsert MERGE)
-MATCH (a:Entity {text: $source})
-MATCH (b:Entity {text: $target})
-MERGE (a)-[r:RELATION {type: $type}]->(b)
-SET r.confidence = $confidence
-```
-
-> Si Neo4j est indisponible, un graphe NetworkX est construit en mémoire. **La plateforme fonctionne sans Neo4j.**
-
----
-
-## Phase 4 — Modules de simulation
-
-### What-If
-
-```http
-POST /api/v1/whatif
-{ "session_id": "...", "action": "remove", "entity_name": "Charles Martel" }
-```
-
-### Propagation BFS
-
-```http
-POST /api/v1/propagation
-{ "session_id": "...", "source_entity": "Bataille de Poitiers",
-  "max_depth": 3, "decay": 0.6 }
-```
-
----
-
-## Phase 5 — Optimisations frontend
-
-### Lazy loading (React.lazy + Suspense)
-
-```typescript
-const MapView          = lazy(() => import('@/components/Map/MapView'))
-const HistoricalGraphView = lazy(() => import('@/components/HistoricalGraph/HistoricalGraphView'))
-const WhatIfPanel      = lazy(() => import('@/components/WhatIf/WhatIfPanel'))
-const PropagationPanel = lazy(() => import('@/components/Propagation/PropagationPanel'))
-const SummaryPanel     = lazy(() => import('@/components/Summary/SummaryPanel'))
-const TimelineView     = lazy(() => import('@/components/Timeline/TimelineView'))
-```
-
-### Bundle splitting Vite
-
-| Chunk | Contenu | Taille approx. |
-|-------|---------|----------------|
-| `vendor-react` | react, react-dom | ~140 Ko |
-| `vendor-vis` | vis-network, vis-data | ~820 Ko |
-| `vendor-mapbox` | mapbox-gl | ~1.1 Mo |
-| `vendor-d3` | d3 | ~300 Ko |
-| `vendor-pdfjs` | pdfjs-dist | ~920 Ko |
-| `vendor-ui` | @tanstack, framer-motion | ~180 Ko |
-
-### Import de fichiers
-
-| Format | Extraction | Méthode |
-|--------|------------|---------|
-| `.pdf` | Navigateur | pdfjs-dist (aucun envoi serveur) |
-| `.txt` | Navigateur | FileReader API |
-| `.pptx` / `.docx` | Serveur | python-pptx / python-docx |
-
----
-
-## Phase 6 — Mode Salle de classe
-
-### Événements Socket.IO
-
-| Événement | Direction | Description |
-|-----------|-----------|-------------|
-| `join-session` | Client → Serveur | Rejoindre une session |
-| `share-analysis` | Prof → Serveur | Partager analyse (broadcast) |
-| `analysis-shared` | Serveur → Étudiants | Réception analyse |
-| `annotation` | Étudiant → Serveur | Annotation collaborative |
-| `request-sync` | Client → Serveur | Sync si arrivée tardive |
-| `user-joined/left` | Serveur → Tous | Mise à jour participants |
+| Document | Description |
+|----------|-------------|
+| [Architecture](docs/architecture/index.md) | Décisions techniques, schémas |
+| [API Endpoints](docs/reference/api-endpoints.md) | Référence complète REST |
+| [Variables d'environnement](docs/reference/environment-variables.md) | Configuration complète |
+| [Installation détaillée](docs/getting-started/installation.md) | Prérequis, Docker, local |
+| [Première analyse](docs/getting-started/first-analysis.md) | Walkthrough pas-à-pas |
 
 ---
 
 ## API Reference
 
-### Backend NLP
+### Backend NLP (port 8000)
 
 | Méthode | Endpoint | Description |
 |---------|----------|-------------|
 | `GET` | `/health` | Health check |
-| `POST` | `/api/v1/process` | Pipeline NLP complet |
-| `POST` | `/api/v1/process/batch` | Traitement batch |
-| `POST` | `/api/v1/extract` | Extraction depuis fichier |
-| `POST` | `/api/v1/whatif` | Simulation contrefactuelle |
-| `POST` | `/api/v1/propagation` | Propagation BFS |
-| `GET` | `/api/v1/analytics/{session_id}` | Métriques ML |
-| `GET` | `/docs` | Swagger UI |
+| `GET` | `/docs` | Swagger UI interactif |
+| `POST` | `/api/v1/process` | Pipeline NLP complet (NER + relations + géocodage + graphe) |
+| `POST` | `/api/v1/process/batch` | Traitement batch de plusieurs textes |
+| `POST` | `/api/v1/extract` | Extraction texte depuis fichier (PPTX, DOCX) |
+| `POST` | `/api/v1/whatif` | Simulation contrefactuelle What-If |
+| `POST` | `/api/v1/propagation` | Propagation BFS sur le graphe |
+| `GET` | `/api/v1/analytics/{session_id}` | Métriques ML (PageRank, clusters, anomalies) |
+| `GET` | `/api/v1/historical-graph/{session_id}` | Graphe enrichi avec findings |
 
-### Backend API
+**Exemple de requête :**
+
+```bash
+curl -X POST http://localhost:8000/api/v1/process \
+  -H "Content-Type: application/json" \
+  -d '{
+    "text": "Charles Martel remporta la bataille de Poitiers en 732.",
+    "language": "fr",
+    "options": {"extractRelations": true, "geocode": true}
+  }'
+```
+
+### Backend API (port 3000)
 
 | Méthode | Endpoint | Auth | Description |
 |---------|----------|------|-------------|
 | `POST` | `/api/auth/register` | Non | Inscription |
-| `POST` | `/api/auth/login` | Non | Connexion JWT |
-| `GET` | `/api/auth/me` | Oui | Profil |
-| `GET` | `/api/sessions` | Oui | Lister sessions |
-| `POST` | `/api/sessions` | Prof | Créer session |
+| `POST` | `/api/auth/login` | Non | Connexion → JWT |
+| `GET` | `/api/auth/me` | Oui | Profil utilisateur |
+| `POST` | `/api/auth/logout` | Oui | Déconnexion |
+| `GET` | `/api/sessions` | Oui | Lister les sessions |
+| `POST` | `/api/sessions` | Prof | Créer une session Classroom |
 | `POST` | `/api/export/pdf` | Oui | Export PDF |
-| `GET` | `/health` | Non | Health + DB status |
+| `GET` | `/health` | Non | Health + statut base de données |
 
 ---
 
@@ -647,12 +465,12 @@ const TimelineView     = lazy(() => import('@/components/Timeline/TimelineView')
 
 ### Résultats NER — 3 scénarios historiques
 
-| Scénario | Langue | Entités | Relations | F1 macro | Durée |
-|----------|--------|---------|-----------|----------|-------|
-| Bataille de Poitiers (732) | FR | 24 | 18 | **0.85** | 2.1s |
-| Empire Ottoman — Soliman | FR | 31 | 27 | **0.83** | 2.6s |
-| Révolution française (1789–1815) | FR | 42 | 38 | **0.85** | 3.2s |
-| **Moyenne globale** | | | | **0.84** | **2.6s** |
+| Scénario | Entités | Relations | F1 macro | Durée totale |
+|----------|---------|-----------|----------|--------------|
+| Bataille de Poitiers (732) | 24 | 18 | **0.85** | 2.1s |
+| Empire Ottoman — Soliman | 31 | 27 | **0.83** | 2.6s |
+| Révolution française (1789–1815) | 42 | 38 | **0.85** | 3.2s |
+| **Moyenne globale** | | | **0.84** | **2.6s** |
 
 ### Performance par type d'entité (Révolution française)
 
@@ -664,7 +482,7 @@ const TimelineView     = lazy(() => import('@/components/Timeline/TimelineView')
 | Event | 0.83 | 0.80 | **0.81** |
 | Date | 0.80 | 0.77 | **0.78** |
 
-### Performance système
+### Benchmark pipeline par composant
 
 | Composant | Temps moyen (CPU) |
 |-----------|-------------------|
@@ -680,27 +498,48 @@ const TimelineView     = lazy(() => import('@/components/Timeline/TimelineView')
 
 ## Stack technique
 
-| Couche | Technologies |
-|--------|-------------|
-| **Frontend** | React 18, TypeScript 5.3, Vite 5, TailwindCSS 3 |
-| **État global** | Zustand 4 (persist localStorage) |
-| **Requêtes HTTP** | TanStack React Query 5, Axios |
-| **Graphe** | vis-network 10 (ForceAtlas2) |
-| **Carte** | Mapbox GL 3, Leaflet 1.9 |
-| **Timeline** | D3.js 7 |
-| **Temps réel** | Socket.IO 4 |
-| **PDF** | pdfjs-dist 5 (client-side) |
-| **Backend NLP** | Python 3.11, FastAPI 0.109, Uvicorn |
-| **NER** | CamemBERT, GLiNER, WikiNeural, XLM-RoBERTa |
-| **Relations** | REBEL (BART seq2seq) + Pattern matching FR/EN |
-| **Graphe KG** | Neo4j 5.18 (AsyncGraphDatabase) |
-| **Analyse réseau** | NetworkX 3.2 (PageRank, betweenness, communautés) |
-| **LLM** | Mistral API (mistral-small-latest) |
-| **Géocodage** | Nominatim (OpenStreetMap) + TTLCache |
-| **Backend API** | Node.js 18, Express 4, Socket.IO 4 |
-| **Base de données** | PostgreSQL 14, Neo4j 5 |
-| **Auth** | JWT, bcryptjs, express-rate-limit |
-| **Sécurité** | Helmet.js, CORS, rate limiting |
+| Couche | Technologie | Version |
+|--------|-------------|---------|
+| **Frontend** | React + TypeScript + Vite | 18 / 5.3 / 5 |
+| **Style** | TailwindCSS | 3.4 |
+| **État global** | Zustand (persist localStorage) | 4.5 |
+| **Cache HTTP** | TanStack React Query | 5.24 |
+| **Routing** | React Router | 6.22 |
+| **Knowledge Graph** | vis-network (ForceAtlas2) | 10.1 |
+| **Carte** | Mapbox GL + Leaflet | 3.1 / 1.9 |
+| **Timeline** | D3.js | 7.8 |
+| **Animations** | Framer Motion | 11 |
+| **PDF client** | pdfjs-dist | 5.6 |
+| **Temps réel** | Socket.IO client | 4.7 |
+| **Backend NLP** | Python + FastAPI + Uvicorn | 3.11 / 0.109 |
+| **NER** | CamemBERT / GLiNER / WikiNeural / XLM-R | — |
+| **Relations** | REBEL (BART seq2seq) + Patterns FR/EN | — |
+| **Graphe KG** | Neo4j AsyncGraphDatabase | 5.18 |
+| **Analyse réseau** | NetworkX | 3.2 |
+| **LLM** | Mistral API (mistral-small-latest) | — |
+| **Géocodage** | Nominatim (OpenStreetMap) + cachetools TTL | — |
+| **Backend API** | Node.js + Express + Socket.IO | 18 / 4.18 / 4.7 |
+| **Base de données** | PostgreSQL | 14 |
+| **Auth** | JWT + bcryptjs + express-rate-limit | — |
+| **Sécurité** | Helmet.js + CORS | — |
+| **CI/CD** | GitHub Actions + Docker Compose | — |
+
+---
+
+## Support
+
+- **[GitHub Issues](../../issues)** — Rapports de bugs et demandes de fonctionnalités
+- **[GitHub Discussions](../../discussions)** — Questions et discussion communautaire
+
+---
+
+## Contribuer
+
+1. Fork le dépôt
+2. Créer une branche : `git checkout -b feature/ma-fonctionnalite`
+3. Commiter : `git commit -m "feat: description claire"`
+4. Pousser : `git push origin feature/ma-fonctionnalite`
+5. Ouvrir une Pull Request
 
 ---
 
@@ -712,14 +551,16 @@ MIT License — voir [LICENSE](LICENSE) pour les détails.
 
 ## Remerciements
 
-- **[CamemBERT](https://camembert-model.fr/)** — Modèle de langue français (Inria, Facebook AI)
-- **[GLiNER](https://github.com/urchade/GLiNER)** — NER zéro-shot multilingue
-- **[REBEL](https://github.com/babelscape/rebel)** — Extraction de relations seq2seq
-- **[vis-network](https://visjs.github.io/vis-network/)** — Visualisation de graphes
-- **[Mapbox GL](https://www.mapbox.com/)** — Cartographie interactive
-- **[NetworkX](https://networkx.org/)** — Analyse de graphes Python
-- **[Mistral AI](https://mistral.ai/)** — LLM européen pour la narrativisation
-- **[FastAPI](https://fastapi.tiangolo.com/)** — Framework API Python
+Temporal Atlas est construit sur :
+
+- **[CamemBERT](https://camembert-model.fr/)** — Modèle de langue français (Inria, Facebook AI Research)
+- **[GLiNER](https://github.com/urchade/GLiNER)** — Zero-shot Named Entity Recognition (Zaratiana et al., 2023)
+- **[REBEL](https://github.com/babelscape/rebel)** — Relation Extraction By End-to-end Language generation (Babelscape)
+- **[vis-network](https://visjs.github.io/vis-network/)** — Visualisation de graphes avec physics engine
+- **[Mapbox GL](https://www.mapbox.com/)** — Cartographie interactive haute performance
+- **[NetworkX](https://networkx.org/)** — Analyse de graphes et métriques de centralité (Python)
+- **[Mistral AI](https://mistral.ai/)** — LLM européen pour la narrativisation et le What-If
+- **[FastAPI](https://fastapi.tiangolo.com/)** — Framework API Python asynchrone
 - **[Neo4j](https://neo4j.com/)** — Base de données orientée graphe
 
 ---
@@ -728,6 +569,6 @@ MIT License — voir [LICENSE](LICENSE) pour les détails.
 
 **The Temporal Atlas** — Où l'histoire rencontre l'intelligence artificielle.
 
-*Projet de fin d'études — Université Mohammed V, Rabat · 2025–2026*
+*Projet de Fin d'Études — Université Mohammed V de Rabat · CIIP · 2025–2026*
 
 </div>

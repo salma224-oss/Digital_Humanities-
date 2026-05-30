@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="420" viewBox="0 0 800 420">
+  <rect width="800" height="420" fill="#0f172a" rx="10"/>
+  <rect x="0" y="0" width="800" height="46" fill="#1e293b" rx="10"/>
+  <rect x="0" y="36" width="800" height="10" fill="#1e293b"/>
+  <circle cx="22" cy="23" r="6" fill="#ef4444" opacity="0.8"/>
+  <circle cx="40" cy="23" r="6" fill="#eab308" opacity="0.8"/>
+  <circle cx="58" cy="23" r="6" fill="#22c55e" opacity="0.8"/>
+  <text x="400" y="29" text-anchor="middle" fill="#94a3b8" font-size="13" font-family="system-ui" font-weight="600">Temporal Atlas &#x2014; Moteur What-If (Mistral API)</text>
+  <!-- Left: Input -->
+  <rect x="12" y="54" width="370" height="354" fill="#1e293b" rx="8"/>
+  <text x="28" y="78" fill="#64748b" font-size="10" font-family="system-ui" font-weight="600" letter-spacing="1">HYPOTH&#200;SE CONTREFACTUELLE</text>
+  <rect x="28" y="88" width="340" height="40" fill="#0f172a" rx="6"/>
+  <text x="44" y="110" fill="#22d3ee" font-size="11" font-family="system-ui" font-weight="600">Et si Charles Martel avait perdu &#224;</text>
+  <text x="44" y="124" fill="#22d3ee" font-size="11" font-family="system-ui">Poitiers en 732 ?</text>
+  <text x="28" y="152" fill="#64748b" font-size="10" font-family="system-ui" font-weight="600">ACTEUR SUPPRIM&#201;</text>
+  <rect x="28" y="160" width="340" height="32" fill="#1e3a5f" rx="6"/>
+  <circle cx="44" cy="176" r="8" fill="#1d4ed8"/>
+  <text x="58" y="180" fill="#93c5fd" font-size="11" font-family="system-ui" font-weight="600">Charles Martel</text>
+  <text x="316" y="180" fill="#22d3ee" font-size="10" font-family="system-ui">PER</text>
+  <text x="28" y="214" fill="#64748b" font-size="10" font-family="system-ui" font-weight="600">IMPACT SUR LE R&#201;SEAU</text>
+  <rect x="28" y="222" width="340" height="18" fill="#0f172a" rx="3"/>
+  <rect x="28" y="222" width="308" height="18" fill="#ef4444" rx="3" opacity="0.8"/>
+  <text x="348" y="235" fill="#94a3b8" font-size="10" font-family="system-ui">90%</text>
+  <text x="28" y="258" fill="#94a3b8" font-size="10" font-family="system-ui">Variation &#x394;S = -87.3% (r&#233;seau fragment&#233;)</text>
+  <text x="28" y="290" fill="#64748b" font-size="10" font-family="system-ui" font-weight="600">ENTIT&#201;S LES PLUS IMPACT&#201;ES</text>
+  <rect x="28" y="298" width="340" height="28" fill="#450a0a" rx="5"/>
+  <text x="40" y="316" fill="#fca5a5" font-size="10" font-family="system-ui">Francs &#x2014; &#x394;S = -0.78</text>
+  <rect x="28" y="330" width="340" height="28" fill="#450a0a" rx="5"/>
+  <text x="40" y="348" fill="#fca5a5" font-size="10" font-family="system-ui">Carolingiens &#x2014; &#x394;S = -0.65</text>
+  <rect x="28" y="362" width="340" height="28" fill="#450a0a" rx="5"/>
+  <text x="40" y="380" fill="#fca5a5" font-size="10" font-family="system-ui">P&#233;pin III &#x2014; &#x394;S = -0.54</text>
+  <!-- Right: Consequences -->
+  <rect x="394" y="54" width="394" height="354" fill="#1e293b" rx="8"/>
+  <text x="410" y="78" fill="#64748b" font-size="10" font-family="system-ui" font-weight="600" letter-spacing="1">CONS&#201;QUENCES G&#201;N&#201;R&#201;ES (MISTRAL)</text>
+  <rect x="410" y="88" width="362" height="56" fill="#0f172a" rx="6"/>
+  <rect x="410" y="88" width="4" height="56" fill="#f59e0b" rx="2"/>
+  <text x="422" y="106" fill="#fcd34d" font-size="10" font-family="system-ui" font-weight="700">Court terme (732&#x2013;750)</text>
+  <text x="422" y="122" fill="#94a3b8" font-size="9" font-family="system-ui">L'expansion omeyyade en Gaule se poursuit.</text>
+  <text x="422" y="136" fill="#94a3b8" font-size="9" font-family="system-ui">La Gaule tombe sous contr&#244;le musulman.</text>
+  <rect x="410" y="152" width="362" height="56" fill="#0f172a" rx="6"/>
+  <rect x="410" y="152" width="4" height="56" fill="#a855f7" rx="2"/>
+  <text x="422" y="170" fill="#d8b4fe" font-size="10" font-family="system-ui" font-weight="700">Moyen terme (750&#x2013;800)</text>
+  <text x="422" y="186" fill="#94a3b8" font-size="9" font-family="system-ui">Pas de dynasty carolingienne. Rome isol&#233;e.</text>
+  <text x="422" y="200" fill="#94a3b8" font-size="9" font-family="system-ui">Le pape perd son protecteur fr&#234;nc.</text>
+  <rect x="410" y="216" width="362" height="56" fill="#0f172a" rx="6"/>
+  <rect x="410" y="216" width="4" height="56" fill="#22c55e" rx="2"/>
+  <text x="422" y="234" fill="#86efac" font-size="10" font-family="system-ui" font-weight="700">Long terme (800&#x2013;900)</text>
+  <text x="422" y="250" fill="#94a3b8" font-size="9" font-family="system-ui">L'Europe reste divis&#233;e. Aucun empire chr&#233;tien</text>
+  <text x="422" y="264" fill="#94a3b8" font-size="9" font-family="system-ui">unifiant l'occident ne voit le jour.</text>
+  <!-- Modified timeline -->
+  <rect x="410" y="280" width="362" height="116" fill="#0f172a" rx="6"/>
+  <text x="422" y="298" fill="#64748b" font-size="10" font-family="system-ui" font-weight="600">TIMELINE MODIFI&#201;E</text>
+  <line x1="422" y1="370" x2="760" y2="370" stroke="#475569" stroke-width="1"/>
+  <line x1="480" y1="354" x2="480" y2="370" stroke="#ef4444" stroke-width="2"/>
+  <circle cx="480" cy="354" r="4" fill="#ef4444"/>
+  <text x="480" y="344" text-anchor="middle" fill="#ef4444" font-size="8" font-family="system-ui">Chute 732</text>
+  <line x1="590" y1="354" x2="590" y2="370" stroke="#a855f7" stroke-width="2"/>
+  <circle cx="590" cy="354" r="4" fill="#a855f7"/>
+  <text x="590" y="344" text-anchor="middle" fill="#d8b4fe" font-size="8" font-family="system-ui">Gaule 750</text>
+  <line x1="700" y1="354" x2="700" y2="370" stroke="#f59e0b" stroke-width="2"/>
+  <circle cx="700" cy="354" r="4" fill="#f59e0b"/>
+  <text x="700" y="344" text-anchor="middle" fill="#fcd34d" font-size="8" font-family="system-ui">Europe 800</text>
+  <text x="422" y="388" fill="#64748b" font-size="8" font-family="system-ui">Sc&#233;nario contrefactuel g&#233;n&#233;r&#233; par Mistral API (mistral-small-latest)</text>
+</svg>

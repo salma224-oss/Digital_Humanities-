@@ -1,5 +1,9 @@
 # Geospatial mapping
 
+<p align="center">
+  <img src="images/02_map_timeline.svg" alt="Map and timeline" width="700">
+</p>
+
 Visualisation spatiale et temporelle des lieux extraits du texte.
 
 ## Composants

@@ -1,5 +1,9 @@
 # Classroom mode
 
+<p align="center">
+  <img src="images/06_classroom.svg" alt="Classroom mode" width="700">
+</p>
+
 Environnement pédagogique : le **professeur** pilote l'analyse, les **étudiants** explorent la même session en temps réel.
 
 ## Routes & auth

@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="420" viewBox="0 0 800 420">
+  <rect width="800" height="420" fill="#0f172a" rx="10"/>
+  <rect x="0" y="0" width="800" height="46" fill="#1e293b" rx="10"/>
+  <rect x="0" y="36" width="800" height="10" fill="#1e293b"/>
+  <circle cx="22" cy="23" r="6" fill="#ef4444" opacity="0.8"/>
+  <circle cx="40" cy="23" r="6" fill="#eab308" opacity="0.8"/>
+  <circle cx="58" cy="23" r="6" fill="#22c55e" opacity="0.8"/>
+  <text x="400" y="29" text-anchor="middle" fill="#94a3b8" font-size="13" font-family="system-ui" font-weight="600">Temporal Atlas &#x2014; Propagation d'influence (BFS &#x03B4;=0.6)</text>
+  <!-- Graph visualization -->
+  <rect x="12" y="54" width="510" height="354" fill="#1e293b" rx="8"/>
+  <text x="28" y="76" fill="#64748b" font-size="10" font-family="system-ui" font-weight="600" letter-spacing="1">DIFFUSION SUR LE R&#201;SEAU (profondeur max=3)</text>
+  <!-- Source node (depth 0) -->
+  <circle cx="260" cy="220" r="28" fill="#f97316" stroke="#fdba74" stroke-width="3"/>
+  <circle cx="260" cy="220" r="38" fill="#f97316" opacity="0.15"/>
+  <circle cx="260" cy="220" r="50" fill="#f97316" opacity="0.07"/>
+  <text x="260" y="216" text-anchor="middle" fill="#fff" font-size="9" font-family="system-ui" font-weight="700">Bataille</text>
+  <text x="260" y="228" text-anchor="middle" fill="#fed7aa" font-size="9" font-family="system-ui">Poitiers</text>
+  <text x="260" y="265" text-anchor="middle" fill="#f97316" font-size="8" font-family="system-ui">SOURCE &#x2022; score=1.0</text>
+  <!-- Depth 1 edges -->
+  <line x1="260" y1="220" x2="130" y2="140" stroke="#f97316" stroke-width="2.5" opacity="0.7"/>
+  <line x1="260" y1="220" x2="380" y2="130" stroke="#f97316" stroke-width="2.5" opacity="0.7"/>
+  <line x1="260" y1="220" x2="160" y2="320" stroke="#f97316" stroke-width="2.5" opacity="0.7"/>
+  <line x1="260" y1="220" x2="400" y2="310" stroke="#f97316" stroke-width="2.5" opacity="0.7"/>
+  <!-- Depth 1 nodes -->
+  <circle cx="130" cy="140" r="20" fill="#eab308" stroke="#fde68a" stroke-width="2"/>
+  <circle cx="130" cy="140" r="28" fill="#eab308" opacity="0.12"/>
+  <text x="130" y="136" text-anchor="middle" fill="#fff" font-size="8" font-family="system-ui" font-weight="700">Charles</text>
+  <text x="130" y="147" text-anchor="middle" fill="#fef3c7" font-size="8" font-family="system-ui">Martel</text>
+  <text x="130" y="168" text-anchor="middle" fill="#eab308" font-size="8" font-family="system-ui">0.60</text>
+  <circle cx="380" cy="130" r="18" fill="#eab308" stroke="#fde68a" stroke-width="2"/>
+  <circle cx="380" cy="130" r="25" fill="#eab308" opacity="0.12"/>
+  <text x="380" y="126" text-anchor="middle" fill="#fff" font-size="8" font-family="system-ui">Francs</text>
+  <text x="380" y="137" text-anchor="middle" fill="#fef3c7" font-size="8" font-family="system-ui">ORG</text>
+  <text x="380" y="155" text-anchor="middle" fill="#eab308" font-size="8" font-family="system-ui">0.60</text>
+  <circle cx="160" cy="320" r="18" fill="#eab308" stroke="#fde68a" stroke-width="2"/>
+  <text x="160" y="316" text-anchor="middle" fill="#fff" font-size="8" font-family="system-ui">Omeyyades</text>
+  <text x="160" y="327" text-anchor="middle" fill="#fef3c7" font-size="8" font-family="system-ui">ORG</text>
+  <text x="160" y="344" text-anchor="middle" fill="#eab308" font-size="8" font-family="system-ui">0.48</text>
+  <circle cx="400" cy="310" r="16" fill="#eab308" stroke="#fde68a" stroke-width="2"/>
+  <text x="400" y="306" text-anchor="middle" fill="#fff" font-size="8" font-family="system-ui">Gaule</text>
+  <text x="400" y="317" text-anchor="middle" fill="#fef3c7" font-size="8" font-family="system-ui">LOC</text>
+  <text x="400" y="333" text-anchor="middle" fill="#eab308" font-size="8" font-family="system-ui">0.54</text>
+  <!-- Depth 2 edges -->
+  <line x1="130" y1="140" x2="60" y2="80" stroke="#22c55e" stroke-width="1.5" opacity="0.5"/>
+  <line x1="380" y1="130" x2="460" y2="75" stroke="#22c55e" stroke-width="1.5" opacity="0.5"/>
+  <!-- Depth 2 nodes -->
+  <circle cx="60" cy="80" r="13" fill="#166534" stroke="#86efac" stroke-width="1.5"/>
+  <text x="60" y="76" text-anchor="middle" fill="#bbf7d0" font-size="7" font-family="system-ui">P&#233;pin III</text>
+  <text x="60" y="86" text-anchor="middle" fill="#bbf7d0" font-size="7" font-family="system-ui">PER</text>
+  <text x="60" y="100" text-anchor="middle" fill="#22c55e" font-size="7" font-family="system-ui">0.36</text>
+  <circle cx="460" cy="75" r="13" fill="#166534" stroke="#86efac" stroke-width="1.5"/>
+  <text x="460" y="71" text-anchor="middle" fill="#bbf7d0" font-size="7" font-family="system-ui">Abd al-R.</text>
+  <text x="460" y="81" text-anchor="middle" fill="#bbf7d0" font-size="7" font-family="system-ui">PER</text>
+  <text x="460" y="95" text-anchor="middle" fill="#22c55e" font-size="7" font-family="system-ui">0.36</text>
+  <!-- Legend depth -->
+  <rect x="28" y="380" width="14" height="14" fill="#f97316" rx="7"/>
+  <text x="46" y="392" fill="#94a3b8" font-size="9" font-family="system-ui">Source (1.0)</text>
+  <rect x="120" y="380" width="14" height="14" fill="#eab308" rx="7"/>
+  <text x="138" y="392" fill="#94a3b8" font-size="9" font-family="system-ui">Prof. 1 (0.6)</text>
+  <rect x="224" y="380" width="14" height="14" fill="#166534" rx="7"/>
+  <text x="242" y="392" fill="#94a3b8" font-size="9" font-family="system-ui">Prof. 2 (0.36)</text>
+  <!-- Right: Results panel -->
+  <rect x="534" y="54" width="254" height="354" fill="#1e293b" rx="8"/>
+  <text x="550" y="76" fill="#64748b" font-size="10" font-family="system-ui" font-weight="600" letter-spacing="1">ENTIT&#201;S ATTEINTES</text>
+  <rect x="546" y="86" width="230" height="34" fill="#422006" rx="5"/>
+  <rect x="546" y="86" width="4" height="34" fill="#f97316" rx="2"/>
+  <text x="558" y="100" fill="#fdba74" font-size="10" font-family="system-ui" font-weight="600">Charles Martel</text>
+  <text x="558" y="114" fill="#64748b" font-size="9" font-family="system-ui">score: 0.60 &#x2022; profondeur 1</text>
+  <rect x="546" y="126" width="230" height="34" fill="#422006" rx="5"/>
+  <rect x="546" y="126" width="4" height="34" fill="#f97316" rx="2"/>
+  <text x="558" y="140" fill="#fdba74" font-size="10" font-family="system-ui" font-weight="600">Gaule</text>
+  <text x="558" y="154" fill="#64748b" font-size="9" font-family="system-ui">score: 0.54 &#x2022; profondeur 1</text>
+  <rect x="546" y="166" width="230" height="34" fill="#422006" rx="5"/>
+  <rect x="546" y="166" width="4" height="34" fill="#f97316" rx="2"/>
+  <text x="558" y="180" fill="#fdba74" font-size="10" font-family="system-ui" font-weight="600">Omeyyades</text>
+  <text x="558" y="194" fill="#64748b" font-size="9" font-family="system-ui">score: 0.48 &#x2022; profondeur 1</text>
+  <rect x="546" y="206" width="230" height="34" fill="#0f2a00" rx="5"/>
+  <rect x="546" y="206" width="4" height="34" fill="#22c55e" rx="2"/>
+  <text x="558" y="220" fill="#86efac" font-size="10" font-family="system-ui" font-weight="600">P&#233;pin III</text>
+  <text x="558" y="234" fill="#64748b" font-size="9" font-family="system-ui">score: 0.36 &#x2022; profondeur 2</text>
+  <rect x="546" y="246" width="230" height="34" fill="#0f2a00" rx="5"/>
+  <rect x="546" y="246" width="4" height="34" fill="#22c55e" rx="2"/>
+  <text x="558" y="260" fill="#86efac" font-size="10" font-family="system-ui" font-weight="600">Abd al-Rahman</text>
+  <text x="558" y="274" fill="#64748b" font-size="9" font-family="system-ui">score: 0.36 &#x2022; profondeur 2</text>
+  <!-- Params -->
+  <rect x="546" y="298" width="230" height="98" fill="#0f172a" rx="6"/>
+  <text x="558" y="316" fill="#64748b" font-size="10" font-family="system-ui" font-weight="600">PARAM&#200;TRES BFS</text>
+  <text x="558" y="336" fill="#94a3b8" font-size="10" font-family="system-ui">D&#233;croissance &#x03B4; :</text>
+  <text x="728" y="336" text-anchor="end" fill="#f97316" font-size="10" font-family="system-ui" font-weight="700">0.60</text>
+  <text x="558" y="354" fill="#94a3b8" font-size="10" font-family="system-ui">Profondeur max :</text>
+  <text x="728" y="354" text-anchor="end" fill="#f97316" font-size="10" font-family="system-ui" font-weight="700">3</text>
+  <text x="558" y="372" fill="#94a3b8" font-size="10" font-family="system-ui">Seuil min :</text>
+  <text x="728" y="372" text-anchor="end" fill="#f97316" font-size="10" font-family="system-ui" font-weight="700">0.05</text>
+  <text x="558" y="390" fill="#94a3b8" font-size="10" font-family="system-ui">Entit&#233;s atteintes :</text>
+  <text x="728" y="390" text-anchor="end" fill="#22d3ee" font-size="10" font-family="system-ui" font-weight="700">7</text>
+</svg>

@@ -1,5 +1,9 @@
 # NLP Pipeline
 
+<p align="center">
+  <img src="images/01_ner_results.svg" alt="NER results" width="700">
+</p>
+
 Le cœur de Temporal Atlas : transformation **texte brut → entités structurées → relations → graphe**.
 
 ## Endpoint principal
