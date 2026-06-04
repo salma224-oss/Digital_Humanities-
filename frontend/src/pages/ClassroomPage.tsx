@@ -1,8 +1,11 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+﻿import { useState, useEffect, useMemo, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { useAuthStore } from '@/store/authStore'
 import { classroomApi, api } from '@/services/api'
+import * as pdfjsLib from 'pdfjs-dist'
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
 import { useClassroomSocket, type SharedAnalysis, type SocketParticipant } from '@/hooks/useClassroomSocket'
 import ResultsPanel from '@/components/ResultsPanel'
 import MapView from '@/components/Map/MapView'
@@ -174,7 +177,7 @@ function SessionVisualization({
       <div className="flex-1 overflow-auto">
         {tab === 'results' && (
           <>
-            <TabHint icon="📋" title="Résultats de l'extraction">
+            <TabHint icon="R" title="Résultats de l'extraction">
               Voici les <strong>entités</strong> (personnes, lieux, dates, organisations, événements) que l'IA a trouvées dans le texte, ainsi que les <strong>relations</strong> entre elles. Le texte source est affiché en haut pour situer l'analyse.
             </TabHint>
             <ResultsPanel entities={entities} relations={relations} sessionId={sessionId} isProcessing={isProcessing} sourceText={sourceText} />
@@ -182,7 +185,7 @@ function SessionVisualization({
         )}
         {tab === 'map' && (
           <>
-            <TabHint icon="🗺️" title="Carte géographique">
+            <TabHint icon="C" title="Carte géographique">
               Chaque lieu mentionné dans le texte est placé sur la carte grâce au <strong>géocodage automatique</strong>. Cliquez sur un marqueur pour voir le contexte d'apparition.
             </TabHint>
             <div className="h-full min-h-[400px]">
@@ -202,7 +205,7 @@ function SessionVisualization({
         )}
         {tab === 'graph' && (
           <>
-            <TabHint icon="🕸️" title="Graphe de connaissances">
+            <TabHint icon="G" title="Graphe de connaissances">
               Chaque nœud est une entité, chaque arête une relation. Les <strong>nœuds plus gros</strong> sont plus centraux (PageRank élevé). Faites glisser pour explorer.
             </TabHint>
             <div className="h-full min-h-[400px]">
@@ -215,7 +218,7 @@ function SessionVisualization({
         )}
         {tab === 'whatif' && (
           <>
-            <TabHint icon="🔮" title="Simulation contrefactuelle « Et si… »">
+            <TabHint icon="S" title="Simulation contrefactuelle « Et si… »">
               L'IA imagine ce qui se serait passé si un événement historique avait pris une autre tournure (ex. « Et si Napoléon avait gagné Waterloo ? »). Elle propose une <strong>chronologie alternative</strong> et des conséquences possibles.
             </TabHint>
             <WhatIfPanel sessionId={sessionId} entities={entities} readOnly={readOnly} />
@@ -223,7 +226,7 @@ function SessionVisualization({
         )}
         {tab === 'propagation' && (
           <>
-            <TabHint icon="🌐" title="Propagation d'influence (modèle SIR)">
+            <TabHint icon="P" title="Propagation d'influence (modèle SIR)">
               Inspiré de l'épidémiologie : à partir d'une entité de départ, on simule comment une idée, une religion ou un conflit se serait <strong>propagé dans le réseau historique</strong>.
             </TabHint>
             <PropagationPanel sessionId={sessionId} entities={entities} readOnly={readOnly} />
@@ -231,7 +234,7 @@ function SessionVisualization({
         )}
         {tab === 'summary' && (
           <>
-            <TabHint icon="📝" title="Synthèse académique">
+            <TabHint icon="A" title="Synthèse académique">
               Un résumé structuré du texte rédigé automatiquement par l'IA : contexte historique, acteurs principaux, enjeux. Utile pour <strong>réviser ou préparer un exposé</strong>.
             </TabHint>
             <SummaryPanel
@@ -275,7 +278,7 @@ function ClassroomAnalyticsPanel({ data, entities }: { data: AnalyticsData | nul
       {/* Intro explanation */}
       <div className="bg-gradient-to-br from-slate-900 to-slate-900/50 border border-cyan-500/20 rounded-xl p-4">
         <h3 className="text-sm font-semibold text-cyan-300 mb-2 flex items-center gap-2">
-          <span>🤖</span> Que voyez-vous ici ?
+          Que voyez-vous ici ?
         </h3>
         <p className="text-xs text-slate-300 leading-relaxed">
           Les <strong className="text-white">Analytics</strong> sont des analyses statistiques calculées automatiquement par l'IA sur le texte étudié.
@@ -288,7 +291,7 @@ function ClassroomAnalyticsPanel({ data, entities }: { data: AnalyticsData | nul
         {/* PageRank */}
         <section className="bg-slate-900 rounded-xl p-4 border border-slate-700">
           <h3 className="text-xs font-semibold text-yellow-400 mb-2 flex items-center gap-1.5">
-            <span>⭐</span> Entités les plus influentes
+            Entités les plus influentes
           </h3>
           <p className="text-[11px] text-slate-400 leading-snug mb-3">
             <strong className="text-slate-300">PageRank</strong> est l'algorithme utilisé par Google pour classer les pages web.
@@ -310,7 +313,7 @@ function ClassroomAnalyticsPanel({ data, entities }: { data: AnalyticsData | nul
         {/* Anomalies */}
         <section className="bg-slate-900 rounded-xl p-4 border border-slate-700">
           <h3 className="text-xs font-semibold text-red-400 mb-2 flex items-center gap-1.5">
-            <span>⚠️</span> Anomalies détectées ({data.anomalies?.length ?? 0})
+            Anomalies détectées ({data.anomalies?.length ?? 0})
           </h3>
           <p className="text-[11px] text-slate-400 leading-snug mb-3">
             Entités qui sortent du lot — par exemple un lieu très éloigné des autres, une date isolée, ou un personnage qui n'a presque aucune relation.
@@ -334,7 +337,7 @@ function ClassroomAnalyticsPanel({ data, entities }: { data: AnalyticsData | nul
         {/* Clusters */}
         <section className="bg-slate-900 rounded-xl p-4 border border-slate-700">
           <h3 className="text-xs font-semibold text-blue-400 mb-2 flex items-center gap-1.5">
-            <span>🗂️</span> Regroupements spatio-temporels ({data.clusters?.length ?? 0})
+            Regroupements spatio-temporels ({data.clusters?.length ?? 0})
           </h3>
           <p className="text-[11px] text-slate-400 leading-snug mb-3">
             L'IA regroupe les événements qui se sont passés <em>à la même époque</em> et <em>dans la même région</em>.
@@ -355,7 +358,7 @@ function ClassroomAnalyticsPanel({ data, entities }: { data: AnalyticsData | nul
         {/* Patterns */}
         <section className="bg-slate-900 rounded-xl p-4 border border-slate-700">
           <h3 className="text-xs font-semibold text-purple-400 mb-2 flex items-center gap-1.5">
-            <span>🔄</span> Récurrences historiques ({data.patterns?.length ?? 0})
+            Récurrences historiques ({data.patterns?.length ?? 0})
           </h3>
           <p className="text-[11px] text-slate-400 leading-snug mb-3">
             Détecte des <em>schémas qui se répètent</em> à travers les époques ou les civilisations — par exemple deux conflits, deux dynasties, ou deux révolutions structurellement similaires.
@@ -576,7 +579,39 @@ function ProfessorWorkspace({
   const [text, setText] = useState('')
   const [urlInput, setUrlInput] = useState('')
   const [pdfFile, setPdfFile] = useState<File | null>(null)
+  const [pdfExtractedText, setPdfExtractedText] = useState('')
+  const [isExtracting, setIsExtracting] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
+
+  // Extraction PDF client-side (pdfjs-dist) — affiche le texte sous la zone PDF
+  const handlePdfSelect = useCallback(async (file: File) => {
+    setPdfFile(file)
+    setPdfExtractedText('')
+    setIsExtracting(true)
+    toast('Extraction du PDF…')
+    try {
+      const buffer = await file.arrayBuffer()
+      const pdf = await pdfjsLib.getDocument({ data: buffer }).promise
+      let extracted = ''
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i)
+        const content = await page.getTextContent()
+        extracted += content.items.map((item: any) => item.str).join(' ') + '\n'
+      }
+      const trimmed = extracted.trim()
+      if (!trimmed) {
+        toast.error('Aucun texte extractible dans ce PDF (PDF scanné ou protégé ?)')
+        return
+      }
+      setPdfExtractedText(trimmed)
+      toast.success(`PDF extrait — ${pdf.numPages} page(s), ${trimmed.length} caractères`)
+    } catch (err) {
+      console.error('PDF extraction error:', err)
+      toast.error('Erreur lors de la lecture du PDF')
+    } finally {
+      setIsExtracting(false)
+    }
+  }, [])
   const [copied, setCopied] = useState(false)
   const [codeCopied, setCodeCopied] = useState(false)
 
@@ -618,15 +653,13 @@ function ProfessorWorkspace({
       if (inputMode === 'text') {
         if (!text.trim()) { toast.error('Saisissez un texte à analyser'); setIsProcessing(false); return }
         sourceText = text.trim()
+      } else if (inputMode === 'pdf') {
+        if (!pdfExtractedText.trim()) { toast.error('Sélectionnez un fichier PDF'); setIsProcessing(false); return }
+        sourceText = pdfExtractedText.trim()
       } else if (inputMode === 'url') {
         if (!urlInput.trim()) { toast.error('Saisissez une URL'); setIsProcessing(false); return }
-        toast('Extraction de l\'URL…', { icon: '🔗' })
+        toast('Extraction de l\'URL…')
         const extracted = await api.extractUrl(urlInput.trim())
-        sourceText = extracted.text
-      } else if (inputMode === 'pdf') {
-        if (!pdfFile) { toast.error('Sélectionnez un fichier PDF'); setIsProcessing(false); return }
-        toast('Extraction du PDF…', { icon: '📄' })
-        const extracted = await api.extractFile(pdfFile)
         sourceText = extracted.text
       }
       const res = await api.process({ text: sourceText, language: 'auto' })
@@ -727,7 +760,7 @@ function ProfessorWorkspace({
             }`}
           >
             {Icon.share}
-            {activeEntry.sharedAt ? 'Partagé ✓' : 'Partager'}
+            {activeEntry.sharedAt ? 'Partagé' : 'Partager'}
           </button>
         )}
       </div>
@@ -804,35 +837,70 @@ function ProfessorWorkspace({
           )}
 
           {inputMode === 'pdf' && (
-            <label className="flex flex-col items-center justify-center w-full min-h-[130px] border border-dashed border-white/15 rounded-lg cursor-pointer hover:border-cyan-500/30 hover:bg-slate-800/30 transition bg-slate-800/10">
-              <input
-                type="file"
-                accept="application/pdf"
-                onChange={(e) => setPdfFile(e.target.files?.[0] ?? null)}
-                className="hidden"
-              />
-              {pdfFile ? (
-                <div className="text-center px-4">
-                  <p className="text-sm text-cyan-300 font-medium truncate max-w-[200px]">{pdfFile.name}</p>
-                  <p className="text-[10px] text-slate-500 mt-1">{(pdfFile.size / 1024).toFixed(0)} Ko — cliquez pour changer</p>
-                </div>
-              ) : (
-                <div className="text-center px-4">
-                  <p className="text-2xl mb-1">📄</p>
-                  <p className="text-xs text-slate-400">Cliquez pour choisir un PDF</p>
-                  <p className="text-[10px] text-slate-600 mt-0.5">ou glissez-déposez ici</p>
+            <div className="flex flex-col gap-2">
+              {/* Zone de sélection du fichier PDF */}
+              <label className={`flex flex-col items-center justify-center w-full min-h-[80px] border border-dashed rounded-lg cursor-pointer transition bg-slate-800/10 ${
+                isExtracting
+                  ? 'border-cyan-500/40 bg-slate-800/30'
+                  : 'border-white/15 hover:border-cyan-500/30 hover:bg-slate-800/30'
+              }`}>
+                <input
+                  type="file"
+                  accept="application/pdf"
+                  onChange={(e) => { const f = e.target.files?.[0]; if (f) handlePdfSelect(f) }}
+                  className="hidden"
+                  disabled={isExtracting}
+                />
+                {isExtracting ? (
+                  <div className="text-center px-4 py-3">
+                    <div className="w-8 h-8 rounded-lg bg-slate-700 flex items-center justify-center text-xs font-bold text-slate-300 mx-auto mb-1">PDF</div>
+                    <p className="text-xs text-cyan-400">Extraction en cours…</p>
+                  </div>
+                ) : pdfFile ? (
+                  <div className="text-center px-4 py-3">
+                    <p className="text-sm text-cyan-300 font-medium truncate max-w-[200px]">{pdfFile.name}</p>
+                    <p className="text-[10px] text-slate-500 mt-0.5">{(pdfFile.size / 1024).toFixed(0)} Ko — cliquez pour changer</p>
+                  </div>
+                ) : (
+                  <div className="text-center px-4 py-3">
+                    <div className="w-8 h-8 rounded-lg bg-slate-700 flex items-center justify-center text-xs font-bold text-slate-300 mx-auto mb-1">PDF</div>
+                    <p className="text-xs text-slate-400">Cliquez pour choisir un PDF</p>
+                  </div>
+                )}
+              </label>
+
+              {/* Texte extrait — affiché sous la barre PDF, éditable */}
+              {pdfExtractedText && (
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] text-slate-500 uppercase tracking-wider">
+                      Texte extrait — {pdfExtractedText.length} caractères
+                    </span>
+                    <button
+                      onClick={() => setPdfExtractedText('')}
+                      className="text-[10px] text-slate-600 hover:text-red-400 transition"
+                    >
+                      ✕ effacer
+                    </button>
+                  </div>
+                  <textarea
+                    value={pdfExtractedText}
+                    onChange={(e) => setPdfExtractedText(e.target.value)}
+                    className="min-h-[180px] bg-slate-800 border border-cyan-500/20 rounded-lg px-3 py-2.5 text-xs text-white placeholder-slate-500 outline-none focus:border-cyan-500/40 resize-none"
+                  />
                 </div>
               )}
-            </label>
+            </div>
           )}
 
           <button
             onClick={handleAnalyze}
             disabled={
               isProcessing ||
+              isExtracting ||
               (inputMode === 'text' && !text.trim()) ||
               (inputMode === 'url' && !urlInput.trim()) ||
-              (inputMode === 'pdf' && !pdfFile)
+              (inputMode === 'pdf' && !pdfExtractedText.trim())
             }
             className="w-full py-2.5 bg-gradient-to-r from-cyan-600 to-purple-600 text-white text-sm font-medium rounded-lg disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90 transition"
           >
@@ -1022,7 +1090,7 @@ function StudentWorkspace({
             title="Modifier mon profil"
             className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/8 bg-slate-800/60 hover:border-white/20 transition text-[10px] text-slate-400 hover:text-slate-200 flex-shrink-0"
           >
-            <span className="text-xs">{studentProfile.styleApprentissage === 'visuel' ? '🗺️' : studentProfile.styleApprentissage === 'lecture' ? '📖' : '⚡'}</span>
+            <span className="text-xs">{studentProfile.styleApprentissage === 'visuel' ? 'V' : studentProfile.styleApprentissage === 'lecture' ? 'L' : 'M'}</span>
             <span className="max-w-[80px] truncate">{studentProfile.filiere}</span>
             <span className="text-slate-600">·</span>
             <span>{studentProfile.niveau}</span>
@@ -1229,7 +1297,7 @@ function SessionLobby({
         <div className="max-w-5xl mx-auto flex items-center justify-between">
           <div>
             <h1 className="text-xl font-bold text-white flex items-center gap-2">
-              <span className="w-8 h-8 bg-gradient-to-br from-purple-500 to-cyan-500 rounded-lg flex items-center justify-center text-sm">🎓</span>
+              <span className="w-8 h-8 bg-gradient-to-br from-purple-500 to-cyan-500 rounded-lg flex items-center justify-center text-xs font-bold text-white">TA</span>
               Mode Classroom
             </h1>
             <p className="text-slate-500 text-sm mt-0.5">
@@ -1281,7 +1349,7 @@ function SessionLobby({
           {!isProfessor && (
             <div className="bg-gradient-to-br from-purple-900/40 to-cyan-900/30 rounded-xl border border-purple-500/20 p-5">
               <h2 className="text-sm font-semibold text-white mb-2 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-lg bg-purple-500/20 flex items-center justify-center text-purple-300 text-xs">🔍</span>
+                <span className="w-6 h-6 rounded-lg bg-purple-500/20 flex items-center justify-center text-purple-300 text-xs font-bold">A</span>
                 Analyse libre
               </h2>
               <p className="text-[11px] text-slate-400 leading-relaxed mb-3">
@@ -1373,18 +1441,18 @@ function SessionLobby({
                 <div className="flex items-center gap-2">
                   <span className="text-slate-500 text-[10px] w-14 flex-shrink-0">Objectif</span>
                   <span className="text-[11px] text-slate-300">
-                    {studentProfile.objectif === 'revision' ? '📚 Révision'
-                      : studentProfile.objectif === 'expose' ? '🎤 Exposé'
-                      : studentProfile.objectif === 'recherche' ? '🔍 Recherche'
-                      : '🧠 Approfondissement'}
+                    {studentProfile.objectif === 'revision' ? 'Révision'
+                      : studentProfile.objectif === 'expose' ? 'Exposé'
+                      : studentProfile.objectif === 'recherche' ? 'Recherche'
+                      : 'Approfondissement'}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="text-slate-500 text-[10px] w-14 flex-shrink-0">Style</span>
                   <span className="text-[11px] text-slate-300">
-                    {studentProfile.styleApprentissage === 'visuel' ? '🗺️ Visuel'
-                      : studentProfile.styleApprentissage === 'lecture' ? '📖 Lecture'
-                      : '⚡ Mixte'}
+                    {studentProfile.styleApprentissage === 'visuel' ? 'Visuel'
+                      : studentProfile.styleApprentissage === 'lecture' ? 'Lecture'
+                      : 'Mixte'}
                   </span>
                 </div>
               </div>
@@ -1400,7 +1468,7 @@ function SessionLobby({
                 </span>
                 {' '}{user?.fullName || user?.username}
               </p>
-              {user?.institution && <p>🏛️ {user.institution}</p>}
+              {user?.institution && <p>{user.institution}</p>}
               {!isProfessor && (
                 <button onClick={onEditProfile} className="mt-1 text-[11px] text-cyan-500 hover:text-cyan-400 transition underline underline-offset-2">
                   Compléter mon profil →
@@ -1553,16 +1621,16 @@ const NIVEAUX_PROF = ['Bac', 'Bac+1', 'Bac+2', 'Bac+3', 'Bac+4 / Master 1', 'Bac
 const FILIERES = ['Histoire', 'Géographie', 'Histoire-Géographie', 'Sciences Sociales', 'Droit', 'Économie', 'Langues & Civilisations', 'Anthropologie', 'Archéologie', 'Autre']
 
 const OBJECTIFS = [
-  { id: 'revision'        , label: 'Réviser un cours'      , icon: '📚', desc: 'Consolider ce que j\'ai appris en classe' },
-  { id: 'expose'          , label: 'Préparer un exposé'    , icon: '🎤', desc: 'Travailler sur une présentation ou un devoir' },
-  { id: 'recherche'       , label: 'Recherche personnelle' , icon: '🔍', desc: 'Explorer un sujet qui m\'intéresse' },
-  { id: 'approfondissement', label: 'Approfondir'          , icon: '🧠', desc: 'Aller au-delà du programme' },
+  { id: 'revision'        , label: 'Réviser un cours'      , desc: 'Consolider ce que j\'ai appris en classe' },
+  { id: 'expose'          , label: 'Préparer un exposé'    , desc: 'Travailler sur une présentation ou un devoir' },
+  { id: 'recherche'       , label: 'Recherche personnelle' , desc: 'Explorer un sujet qui m\'intéresse' },
+  { id: 'approfondissement', label: 'Approfondir'          , desc: 'Aller au-delà du programme' },
 ] as const
 
 const STYLES = [
-  { id: 'visuel' , label: 'Cartes & Visuels', icon: '🗺️', desc: 'Je comprends mieux avec des cartes, graphes et timelines' },
-  { id: 'lecture', label: 'Lecture & Textes', icon: '📖', desc: 'Je préfère lire les résultats et les détails textuels' },
-  { id: 'mixte'  , label: 'Les deux'        , icon: '⚡', desc: 'Je m\'adapte selon le contenu' },
+  { id: 'visuel' , label: 'Cartes & Visuels', desc: 'Je comprends mieux avec des cartes, graphes et timelines' },
+  { id: 'lecture', label: 'Lecture & Textes', desc: 'Je préfère lire les résultats et les détails textuels' },
+  { id: 'mixte'  , label: 'Les deux'        , desc: 'Je m\'adapte selon le contenu' },
 ] as const
 
 function StudentOnboardingModal({
@@ -1603,7 +1671,7 @@ function StudentOnboardingModal({
         {/* Header */}
         <div className="p-6 border-b border-white/8 flex-shrink-0">
           <div className="flex items-center gap-3 mb-4">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center text-xl">🎓</div>
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center text-sm font-bold text-white">TA</div>
             <div>
               <h2 className="text-base font-bold text-white">Bienvenue, {username} !</h2>
               <p className="text-xs text-slate-400">Personnalisez votre expérience en 3 étapes</p>
@@ -1666,12 +1734,11 @@ function StudentOnboardingModal({
                       ? 'border-cyan-500/50 bg-cyan-500/10'
                       : 'border-white/8 bg-slate-800/40 hover:border-white/20 hover:bg-slate-800/60'
                   }`}>
-                  <span className="text-2xl flex-shrink-0">{o.icon}</span>
                   <div className="text-left flex-1">
                     <p className={`text-sm font-medium ${objectif === o.id ? 'text-cyan-300' : 'text-slate-200'}`}>{o.label}</p>
                     <p className="text-[11px] text-slate-500 mt-0.5">{o.desc}</p>
                   </div>
-                  {objectif === o.id && <span className="text-cyan-400 text-sm flex-shrink-0">✓</span>}
+                  {objectif === o.id && <span className="w-2 h-2 rounded-full bg-cyan-400 flex-shrink-0" />}
                 </button>
               ))}
             </div>
@@ -1687,12 +1754,11 @@ function StudentOnboardingModal({
                       ? 'border-purple-500/50 bg-purple-500/10'
                       : 'border-white/8 bg-slate-800/40 hover:border-white/20 hover:bg-slate-800/60'
                   }`}>
-                  <span className="text-2xl flex-shrink-0">{s.icon}</span>
                   <div className="text-left flex-1">
                     <p className={`text-sm font-medium ${style === s.id ? 'text-purple-300' : 'text-slate-200'}`}>{s.label}</p>
                     <p className="text-[11px] text-slate-500 mt-0.5">{s.desc}</p>
                   </div>
-                  {style === s.id && <span className="text-purple-400 text-sm flex-shrink-0">✓</span>}
+                  {style === s.id && <span className="w-2 h-2 rounded-full bg-purple-400 flex-shrink-0" />}
                 </button>
               ))}
             </div>
@@ -1720,7 +1786,7 @@ function StudentOnboardingModal({
             ) : (
               <button onClick={handleComplete} disabled={!canDone}
                 className="px-5 py-2 rounded-lg bg-gradient-to-r from-cyan-600 to-purple-600 text-white text-sm font-medium transition disabled:opacity-40 disabled:cursor-not-allowed">
-                Commencer 🚀
+                Commencer
               </button>
             )}
           </div>

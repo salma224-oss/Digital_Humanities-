@@ -74,9 +74,9 @@ export default function LoginForm({ explorerMode, classroomMode }: LoginFormProp
       const message = error.response?.data?.message || 'Impossible de se connecter.';
 
       if (code === 'MAGIC_LINK_ONLY' || code === 'NO_PASSWORD_SET') {
-        toast('Ce compte utilise la connexion académique. Utilisez le Mode Classroom.', { icon: 'ℹ️', duration: 6000 });
+        toast('Ce compte utilise la connexion académique. Utilisez le Mode Classroom.', { duration: 6000 });
       } else if (code === 'EMAIL_VERIFICATION_REQUIRED') {
-        toast(message, { icon: '📧', duration: 6000 });
+        toast(message, { duration: 6000 });
       } else {
         toast.error(message);
       }

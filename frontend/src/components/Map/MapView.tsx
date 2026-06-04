@@ -1121,11 +1121,11 @@ const COUNTRY_NAMES: Record<string, string> = {
 }
 
 const LOC_TYPE_META: Record<string, { label: string; icon: string; desc: string }> = {
-  PER: { label: 'Personnage', icon: '👤', desc: 'Figure historique mentionnée dans le texte' },
-  LOC: { label: 'Lieu géographique', icon: '📍', desc: 'Localisation géocodée via Mapbox API v6' },
-  ORG: { label: 'Organisation', icon: '🏛', desc: 'Institution ou groupe mentionné dans le texte' },
-  EVT: { label: 'Événement', icon: '⚡', desc: 'Événement historique extrait par le modèle NER' },
-  DATE: { label: 'Époque / Date', icon: '📅', desc: 'Référence temporelle détectée dans le texte' },
+  PER: { label: 'Personnage', icon: 'P', desc: 'Figure historique mentionnée dans le texte' },
+  LOC: { label: 'Lieu géographique', icon: 'L', desc: 'Localisation géocodée via Mapbox API v6' },
+  ORG: { label: 'Organisation', icon: 'O', desc: 'Institution ou groupe mentionné dans le texte' },
+  EVT: { label: 'Événement', icon: 'E', desc: 'Événement historique extrait par le modèle NER' },
+  DATE: { label: 'Époque / Date', icon: 'D', desc: 'Référence temporelle détectée dans le texte' },
 }
 
 function LocationDetailCard({

@@ -20,6 +20,7 @@ export interface Entity {
   longitude?: number
   countryCode?: string
   sessionId: string
+  isManual?: boolean // entité ajoutée ou corrigée manuellement par l'utilisateur
 }
 
 export interface Relation {
@@ -34,6 +35,7 @@ export interface Relation {
   confidence: number
   source: string // 'rebel', 'llm', etc.
   sessionId?: string
+  isManual?: boolean // relation ajoutée ou corrigée manuellement
 }
 
 export interface NERResult {

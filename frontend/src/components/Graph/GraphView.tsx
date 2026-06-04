@@ -401,7 +401,7 @@ export default function GraphView({
             <div style="color:#94a3b8;font-size:10px">${TYPE_LABELS[d.type]} · ${relCount} connexion${relCount !== 1 ? 's' : ''}</div>
             ${d.rank <= 999 ? `<div style="color:#fbbf24;font-size:10px;margin-top:3px">Nœud central — rang #${d.rank} (${prPct}%)</div>` : ''}
             ${ca ? `<div style="color:#67e8f9;font-size:10px;margin-top:3px">Cluster : ${ca.clusterLabel}</div>` : ''}
-            ${anomaly ? `<div style="color:#ef4444;font-size:10px;margin-top:3px">⚠ ${anomaly}</div>` : ''}
+            ${anomaly ? `<div style="color:#ef4444;font-size:10px;margin-top:3px">[!] ${anomaly}</div>` : ''}
             ${d.entity.context ? `<div style="color:#64748b;font-size:10px;margin-top:4px;font-style:italic;line-height:1.4">« ${d.entity.context.slice(0, 90)}… »</div>` : ''}
           `)
       })

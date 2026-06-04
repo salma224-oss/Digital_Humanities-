@@ -25,6 +25,12 @@ interface AppState {
   setEntities: (entities: Entity[]) => void
   setRelations: (relations: Relation[]) => void
   setKnowledgeGraph: (graph: KnowledgeGraph | null) => void
+  addEntity: (entity: Entity) => void
+  removeEntity: (entityId: string) => void
+  updateEntity: (entityId: string, changes: Partial<Entity>) => void
+  addRelation: (relation: Relation) => void
+  removeRelation: (relationId: string) => void
+  updateRelation: (relationId: string, changes: Partial<Relation>) => void
 
   // UI state
   selectedEntity: Entity | null
@@ -80,6 +86,20 @@ export const useStore = create<AppState>()(
       setEntities: (entities) => set({ entities }),
       setRelations: (relations) => set({ relations }),
       setKnowledgeGraph: (knowledgeGraph) => set({ knowledgeGraph }),
+      addEntity: (entity) => set((state) => ({ entities: [...state.entities, entity] })),
+      removeEntity: (entityId) => set((state) => ({
+        entities: state.entities.filter((e) => e.id !== entityId),
+      })),
+      updateEntity: (entityId, changes) => set((state) => ({
+        entities: state.entities.map((e) => e.id === entityId ? { ...e, ...changes } : e),
+      })),
+      addRelation: (relation) => set((state) => ({ relations: [...state.relations, relation] })),
+      removeRelation: (relationId) => set((state) => ({
+        relations: state.relations.filter((r) => r.id !== relationId),
+      })),
+      updateRelation: (relationId, changes) => set((state) => ({
+        relations: state.relations.map((r) => r.id === relationId ? { ...r, ...changes } : r),
+      })),
 
       setSelectedEntity: (selectedEntity) => set({ selectedEntity }),
       setTimelineFilter: (filter) => set((state) => ({

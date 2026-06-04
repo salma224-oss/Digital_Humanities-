@@ -138,10 +138,10 @@ export const HIST_EDGE_LABELS: Record<string, string> = {
 }
 
 export const FINDING_ICONS: Record<string, string> = {
-  hub:       '⭐',
-  broker:    '🔗',
-  alliance:  '🤝',
-  conflict:  '⚔️',
-  cluster:   '🏛️',
-  hierarchy: '👑',
+  hub:       'H',
+  broker:    'B',
+  alliance:  'A',
+  conflict:  'C',
+  cluster:   'K',
+  hierarchy: 'N',
 }

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { Entity, Relation } from '@/types'
+import { useStore } from '@/store'
 
 interface ResultsPanelProps {
   entities: Entity[]
@@ -18,6 +19,164 @@ const TYPE_CONFIG: Record<string, { label: string; color: string; dot: string }>
 }
 
 type FilterType = 'ALL' | 'PER' | 'LOC' | 'ORG' | 'EVT' | 'DATE'
+type EntityTypeKey = Entity['type']
+
+// ── Formulaire inline (ajout ou modification) ────────────────────────────────
+
+function EntityForm({
+  initial,
+  submitLabel,
+  onSave,
+  onCancel,
+}: {
+  initial: { name: string; type: EntityTypeKey }
+  submitLabel: string
+  onSave: (name: string, type: EntityTypeKey) => void
+  onCancel: () => void
+}) {
+  const [name, setName] = useState(initial.name)
+  const [type, setType] = useState<EntityTypeKey>(initial.type)
+
+  return (
+    <div className="bg-slate-800/50 border border-cyan-500/30 rounded-xl px-4 py-3 space-y-2">
+      <div className="flex gap-2">
+        <input
+          autoFocus
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && name.trim()) onSave(name.trim(), type)
+            if (e.key === 'Escape') onCancel()
+          }}
+          placeholder="Nom de l'entité…"
+          className="flex-1 bg-slate-900/60 border border-white/10 rounded-lg px-3 py-1.5 text-sm
+            text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-cyan-500/50"
+        />
+        <select
+          value={type}
+          onChange={(e) => setType(e.target.value as EntityTypeKey)}
+          className="bg-slate-900/60 border border-white/10 rounded-lg px-2 py-1.5 text-xs
+            text-slate-200 focus:outline-none focus:border-cyan-500/50"
+        >
+          {Object.entries(TYPE_CONFIG).map(([k, v]) => (
+            <option key={k} value={k}>{v.label}</option>
+          ))}
+        </select>
+      </div>
+      <div className="flex gap-2 justify-end">
+        <button
+          onClick={onCancel}
+          className="px-3 py-1 text-xs text-slate-400 hover:text-white border border-white/8
+            rounded-lg hover:bg-white/5 transition"
+        >
+          Annuler
+        </button>
+        <button
+          onClick={() => name.trim() && onSave(name.trim(), type)}
+          disabled={!name.trim()}
+          className="px-3 py-1 text-xs font-semibold bg-cyan-600 hover:bg-cyan-500
+            disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg transition"
+        >
+          {submitLabel}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// ── Types de relations suggérés ──────────────────────────────────────────────
+
+const RELATION_SUGGESTIONS = [
+  'combat', 'dirige', 'signe', 'participe_à', 'situé_à', 'appartient_à',
+  'épouse', 'né_à', 'mort_à', 'succède_à', 'allie_à', 'attaque',
+  'fonde', 'règne_sur', 'défait', 'capture', 'libère', 'représente',
+]
+
+// ── Formulaire de relation ────────────────────────────────────────────────────
+
+function RelationForm({
+  initial,
+  entityNames,
+  submitLabel,
+  onSave,
+  onCancel,
+}: {
+  initial: { sourceName: string; relType: string; targetName: string }
+  entityNames: string[]
+  submitLabel: string
+  onSave: (sourceName: string, relType: string, targetName: string) => void
+  onCancel: () => void
+}) {
+  const [sourceName, setSourceName] = useState(initial.sourceName)
+  const [relType,    setRelType]    = useState(initial.relType)
+  const [targetName, setTargetName] = useState(initial.targetName)
+
+  const valid = sourceName.trim() && relType.trim() && targetName.trim()
+
+  return (
+    <div className="bg-slate-800/50 border border-cyan-500/30 rounded-xl px-4 py-3 space-y-2">
+      {/* Noms des entités */}
+      <datalist id="rel-entity-suggestions">
+        {entityNames.map((n) => <option key={n} value={n} />)}
+      </datalist>
+      <datalist id="rel-type-suggestions">
+        {RELATION_SUGGESTIONS.map((r) => <option key={r} value={r} />)}
+      </datalist>
+
+      <div className="flex gap-2 items-center">
+        <input
+          autoFocus
+          value={sourceName}
+          onChange={(e) => setSourceName(e.target.value)}
+          list="rel-entity-suggestions"
+          placeholder="Entité source…"
+          className="flex-1 bg-slate-900/60 border border-white/10 rounded-lg px-3 py-1.5 text-xs
+            text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-cyan-500/50"
+        />
+        <input
+          value={relType}
+          onChange={(e) => setRelType(e.target.value)}
+          list="rel-type-suggestions"
+          placeholder="type de relation…"
+          className="w-36 bg-slate-900/60 border border-white/10 rounded-lg px-3 py-1.5 text-xs
+            text-slate-400 placeholder:text-slate-600 focus:outline-none focus:border-cyan-500/50 text-center"
+        />
+        <input
+          value={targetName}
+          onChange={(e) => setTargetName(e.target.value)}
+          list="rel-entity-suggestions"
+          placeholder="Entité cible…"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && valid) onSave(sourceName.trim(), relType.trim(), targetName.trim())
+            if (e.key === 'Escape') onCancel()
+          }}
+          className="flex-1 bg-slate-900/60 border border-white/10 rounded-lg px-3 py-1.5 text-xs
+            text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-cyan-500/50"
+        />
+      </div>
+
+      <div className="flex gap-2 justify-end">
+        <button
+          onClick={onCancel}
+          className="px-3 py-1 text-xs text-slate-400 hover:text-white border border-white/8
+            rounded-lg hover:bg-white/5 transition"
+        >
+          Annuler
+        </button>
+        <button
+          onClick={() => valid && onSave(sourceName.trim(), relType.trim(), targetName.trim())}
+          disabled={!valid}
+          className="px-3 py-1 text-xs font-semibold bg-cyan-600 hover:bg-cyan-500
+            disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg transition"
+        >
+          {submitLabel}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// ── Composant principal ───────────────────────────────────────────────────────
 
 export default function ResultsPanel({
   entities,
@@ -26,9 +185,15 @@ export default function ResultsPanel({
   isProcessing,
   sourceText,
 }: ResultsPanelProps) {
-  const [filter, setFilter] = useState<FilterType>('ALL')
-  const [showAll, setShowAll] = useState(false)
+  const { addEntity, removeEntity, updateEntity, addRelation, removeRelation, updateRelation } = useStore()
+
+  const [filter, setFilter]               = useState<FilterType>('ALL')
+  const [showAll, setShowAll]             = useState(false)
   const [sourceExpanded, setSourceExpanded] = useState(false)
+  const [editingId, setEditingId]         = useState<string | null>(null)
+  const [showAddForm, setShowAddForm]     = useState(false)
+  const [editingRelId, setEditingRelId]   = useState<string | null>(null)
+  const [showAddRelForm, setShowAddRelForm] = useState(false)
 
   const entityCounts = useMemo(() => {
     const counts: Record<string, number> = {}
@@ -43,7 +208,7 @@ export default function ResultsPanel({
 
   const entityNameMap = useMemo(() => {
     const m: Record<string, string> = {}
-    entities.forEach(e => { m[e.id] = e.name })
+    entities.forEach((e) => { m[e.id] = e.name })
     return m
   }, [entities])
 
@@ -53,11 +218,69 @@ export default function ResultsPanel({
   }, [entities])
 
   const filtered = useMemo(
-    () => filter === 'ALL' ? entities : entities.filter(e => e.type === filter),
+    () => filter === 'ALL' ? entities : entities.filter((e) => e.type === filter),
     [entities, filter]
   )
 
   const displayed = showAll ? filtered : filtered.slice(0, 12)
+
+  // ── Handlers de correction ─────────────────────────────────────────────────
+
+  function handleUpdate(id: string, name: string, type: EntityTypeKey) {
+    updateEntity(id, { name, type, isManual: true })
+    setEditingId(null)
+  }
+
+  function handleDelete(id: string) {
+    removeEntity(id)
+    if (editingId === id) setEditingId(null)
+  }
+
+  function handleAdd(name: string, type: EntityTypeKey) {
+    const newEntity: Entity = {
+      id:             `manual_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      name,
+      type,
+      normalizedName: name.toLowerCase().normalize('NFD').replace(/\p{Mn}/gu, ''),
+      confidence:     1.0,
+      startPos:       0,
+      endPos:         0,
+      context:        '',
+      sessionId:      sessionId ?? 'manual',
+      isManual:       true,
+    }
+    addEntity(newEntity)
+    setShowAddForm(false)
+  }
+
+  // ── Handlers de correction des relations ───────────────────────────────────
+
+  function handleRelUpdate(id: string, sourceName: string, relType: string, targetName: string) {
+    updateRelation(id, { sourceName, type: relType, targetName, isManual: true })
+    setEditingRelId(null)
+  }
+
+  function handleRelDelete(id: string) {
+    removeRelation(id)
+    if (editingRelId === id) setEditingRelId(null)
+  }
+
+  function handleRelAdd(sourceName: string, relType: string, targetName: string) {
+    const newRel: Relation = {
+      id:         `manual_rel_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      sourceName,
+      targetName,
+      type:       relType,
+      confidence: 1.0,
+      source:     'manual',
+      sessionId:  sessionId ?? 'manual',
+      isManual:   true,
+    }
+    addRelation(newRel)
+    setShowAddRelForm(false)
+  }
+
+  // ── Rendu ──────────────────────────────────────────────────────────────────
 
   if (isProcessing) {
     return (
@@ -92,12 +315,12 @@ export default function ResultsPanel({
   return (
     <div className="p-5 space-y-5 text-white">
 
-      {/* ── Source text (helps students situate the analysis) ─────────────── */}
+      {/* ── Texte source ─────────────────────────────────────────────────── */}
       {sourceText && sourceText.trim().length > 0 && (
         <div className="bg-slate-800/40 border border-cyan-500/20 rounded-xl p-4">
           <div className="flex items-center justify-between mb-2">
             <h4 className="text-xs font-semibold text-cyan-400 uppercase tracking-widest flex items-center gap-1.5">
-              <span>📄</span> Texte source analysé
+              Texte source analysé
             </h4>
             <span className="text-[10px] text-slate-500">
               {sourceText.length.toLocaleString('fr-FR')} caractères
@@ -120,14 +343,14 @@ export default function ResultsPanel({
         </div>
       )}
 
-      {/* ── Summary stats ──────────────────────────────────────────────────── */}
+      {/* ── Statistiques ─────────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { label: 'Entités extraites',   value: entities.length,                     color: '#6366f1' },
-          { label: 'Relations détectées', value: relations.length,                    color: '#22c55e' },
-          { label: 'Lieux géocodés',      value: geocodedCount,                       color: '#3b82f6' },
+          { label: 'Entités extraites',   value: entities.length,                        color: '#6366f1' },
+          { label: 'Relations détectées', value: relations.length,                       color: '#22c55e' },
+          { label: 'Lieux géocodés',      value: geocodedCount,                          color: '#3b82f6' },
           { label: 'Confiance moyenne',   value: `${Math.round(avgConfidence * 100)} %`, color: '#f59e0b' },
-        ].map(s => (
+        ].map((s) => (
           <div key={s.label}
             className="bg-slate-800/60 border border-white/8 rounded-xl p-4 text-center">
             <p className="text-2xl font-bold" style={{ color: s.color }}>{s.value}</p>
@@ -136,7 +359,7 @@ export default function ResultsPanel({
         ))}
       </div>
 
-      {/* ── Type distribution ──────────────────────────────────────────────── */}
+      {/* ── Répartition par type ─────────────────────────────────────────── */}
       <div className="bg-slate-800/60 border border-white/8 rounded-xl p-4">
         <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-widest mb-3">
           Répartition par type
@@ -163,9 +386,9 @@ export default function ResultsPanel({
         </div>
       </div>
 
-      {/* ── Filter chips ───────────────────────────────────────────────────── */}
+      {/* ── Filtres ──────────────────────────────────────────────────────── */}
       <div className="flex flex-wrap gap-2">
-        {(['ALL', 'PER', 'LOC', 'ORG', 'EVT', 'DATE'] as FilterType[]).map(t => {
+        {(['ALL', 'PER', 'LOC', 'ORG', 'EVT', 'DATE'] as FilterType[]).map((t) => {
           const cfg = t === 'ALL' ? null : TYPE_CONFIG[t]
           const count = t === 'ALL' ? entities.length : (entityCounts[t] || 0)
           const active = filter === t
@@ -180,29 +403,69 @@ export default function ResultsPanel({
               }`}
             >
               {cfg && (
-                <span
-                  className="w-2 h-2 rounded-full flex-shrink-0"
-                  style={{ background: cfg.color }}
-                />
+                <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: cfg.color }} />
               )}
               {t === 'ALL' ? 'Tout' : cfg?.label}
-              <span className={`ml-0.5 ${active ? 'text-slate-300' : 'text-slate-600'}`}>
-                {count}
-              </span>
+              <span className={`ml-0.5 ${active ? 'text-slate-300' : 'text-slate-600'}`}>{count}</span>
             </button>
           )
         })}
       </div>
 
-      {/* ── Entity list ────────────────────────────────────────────────────── */}
+      {/* ── Liste des entités ─────────────────────────────────────────────── */}
       <div className="space-y-2">
+
+        {/* En-tête avec bouton Ajouter */}
+        <div className="flex items-center justify-between">
+          <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-widest">
+            Entités ({filtered.length})
+          </h4>
+          <button
+            onClick={() => { setShowAddForm((v) => !v); setEditingId(null) }}
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border transition ${
+              showAddForm
+                ? 'border-cyan-500/50 text-cyan-400 bg-cyan-500/10'
+                : 'border-white/10 text-slate-400 hover:text-cyan-400 hover:border-cyan-500/40 hover:bg-cyan-500/5'
+            }`}
+          >
+            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
+            </svg>
+            Ajouter
+          </button>
+        </div>
+
+        {/* Formulaire d'ajout */}
+        {showAddForm && (
+          <EntityForm
+            initial={{ name: '', type: 'PER' }}
+            submitLabel="Ajouter"
+            onSave={handleAdd}
+            onCancel={() => setShowAddForm(false)}
+          />
+        )}
+
+        {/* Cartes d'entités */}
         {displayed.map((entity) => {
           const cfg = TYPE_CONFIG[entity.type] || { label: entity.type, color: '#6b7280', dot: 'bg-slate-400' }
           const conf = Math.round((entity.confidence ?? 0.8) * 100)
+
+          if (editingId === entity.id) {
+            return (
+              <EntityForm
+                key={entity.id}
+                initial={{ name: entity.name, type: entity.type as EntityTypeKey }}
+                submitLabel="Enregistrer"
+                onSave={(name, type) => handleUpdate(entity.id, name, type)}
+                onCancel={() => setEditingId(null)}
+              />
+            )
+          }
+
           return (
             <div
               key={entity.id}
-              className="flex items-start gap-3 bg-slate-800/40 border border-white/6 rounded-xl px-4 py-3
+              className="group flex items-start gap-3 bg-slate-800/40 border border-white/6 rounded-xl px-4 py-3
                 hover:border-white/15 hover:bg-slate-800/60 transition"
             >
               <span
@@ -221,6 +484,11 @@ export default function ResultsPanel({
                   {entity.latitude != null && (
                     <span className="text-[10px] text-emerald-500">Géocodé</span>
                   )}
+                  {entity.isManual && (
+                    <span className="text-[10px] text-amber-400/80 border border-amber-400/20 px-1.5 py-0.5 rounded">
+                      Manuel
+                    </span>
+                  )}
                 </div>
                 {entity.context && (
                   <p className="text-[11px] text-slate-500 mt-1 leading-snug line-clamp-2">
@@ -228,16 +496,44 @@ export default function ResultsPanel({
                   </p>
                 )}
               </div>
-              <div className="flex flex-col items-end gap-1 flex-shrink-0">
-                <span className="text-[11px] font-semibold text-slate-300">{conf} %</span>
-                <div className="w-12 h-1.5 bg-slate-700 rounded-full overflow-hidden">
-                  <div
-                    className="h-full rounded-full"
-                    style={{
-                      width: `${conf}%`,
-                      background: conf >= 80 ? '#22c55e' : conf >= 60 ? '#f59e0b' : '#ef4444',
-                    }}
-                  />
+
+              {/* Confiance + actions (visibles au hover) */}
+              <div className="flex items-center gap-2 flex-shrink-0">
+                <div className="flex flex-col items-end gap-1">
+                  <span className="text-[11px] font-semibold text-slate-300">{conf} %</span>
+                  <div className="w-12 h-1.5 bg-slate-700 rounded-full overflow-hidden">
+                    <div
+                      className="h-full rounded-full"
+                      style={{
+                        width: `${conf}%`,
+                        background: conf >= 80 ? '#22c55e' : conf >= 60 ? '#f59e0b' : '#ef4444',
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* Boutons édition/suppression */}
+                <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <button
+                    onClick={() => { setEditingId(entity.id); setShowAddForm(false) }}
+                    title="Corriger cette entité"
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-cyan-400 hover:bg-cyan-500/10 transition"
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                        d="M15.232 5.232l3.536 3.536M9 13l6.536-6.536a2 2 0 012.828 0l.172.172a2 2 0 010 2.828L12 16H9v-3z" />
+                    </svg>
+                  </button>
+                  <button
+                    onClick={() => handleDelete(entity.id)}
+                    title="Supprimer cette entité"
+                    className="p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition"
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M9 7V4h6v3M3 7h18" />
+                    </svg>
+                  </button>
                 </div>
               </div>
             </div>
@@ -245,10 +541,10 @@ export default function ResultsPanel({
         })}
       </div>
 
-      {/* Show more / less */}
+      {/* Afficher plus / moins */}
       {filtered.length > 12 && (
         <button
-          onClick={() => setShowAll(v => !v)}
+          onClick={() => setShowAll((v) => !v)}
           className="w-full py-2 rounded-lg text-xs font-medium text-slate-400 hover:text-white
             border border-white/8 hover:border-white/20 hover:bg-white/5 transition"
         >
@@ -256,27 +552,117 @@ export default function ResultsPanel({
         </button>
       )}
 
-      {/* ── Relations ──────────────────────────────────────────────────────── */}
-      {relations.length > 0 && (
-        <div className="bg-slate-800/60 border border-white/8 rounded-xl p-4">
-          <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-widest mb-3">
-            Relations extraites ({relations.length})
-          </h4>
-          <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
-            {relations.map((rel) => (
-              <div
-                key={rel.id}
-                className="flex items-center gap-2 text-xs border border-white/6 rounded-lg px-3 py-2"
-              >
-                <span className="text-slate-200 font-medium truncate flex-1">{rel.sourceName || (rel.sourceId ? entityNameMap[rel.sourceId] : '') || rel.sourceId || '?'}</span>
-                <span className="text-[10px] text-slate-500 bg-slate-700 px-2 py-0.5 rounded-full whitespace-nowrap flex-shrink-0">
-                  {rel.type}
-                </span>
-                <span className="text-slate-200 font-medium truncate flex-1 text-right">{rel.targetName || (rel.targetId ? entityNameMap[rel.targetId] : '') || rel.targetId || '?'}</span>
-              </div>
-            ))}
+      {/* ── Relations ─────────────────────────────────────────────────────── */}
+      {(relations.length > 0 || showAddRelForm) && (
+        <div className="bg-slate-800/60 border border-white/8 rounded-xl p-4 space-y-3">
+
+          {/* En-tête avec bouton Ajouter */}
+          <div className="flex items-center justify-between">
+            <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-widest">
+              Relations ({relations.length})
+            </h4>
+            <button
+              onClick={() => { setShowAddRelForm((v) => !v); setEditingRelId(null) }}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border transition ${
+                showAddRelForm
+                  ? 'border-cyan-500/50 text-cyan-400 bg-cyan-500/10'
+                  : 'border-white/10 text-slate-400 hover:text-cyan-400 hover:border-cyan-500/40 hover:bg-cyan-500/5'
+              }`}
+            >
+              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
+              </svg>
+              Ajouter
+            </button>
+          </div>
+
+          {/* Formulaire d'ajout */}
+          {showAddRelForm && (
+            <RelationForm
+              initial={{ sourceName: '', relType: '', targetName: '' }}
+              entityNames={entities.map((e) => e.name)}
+              submitLabel="Ajouter"
+              onSave={handleRelAdd}
+              onCancel={() => setShowAddRelForm(false)}
+            />
+          )}
+
+          {/* Liste des relations */}
+          <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+            {relations.map((rel) => {
+              const srcName = rel.sourceName || (rel.sourceId ? entityNameMap[rel.sourceId] : '') || rel.sourceId || '?'
+              const tgtName = rel.targetName || (rel.targetId ? entityNameMap[rel.targetId] : '') || rel.targetId || '?'
+
+              if (editingRelId === rel.id) {
+                return (
+                  <RelationForm
+                    key={rel.id}
+                    initial={{ sourceName: srcName, relType: rel.type, targetName: tgtName }}
+                    entityNames={entities.map((e) => e.name)}
+                    submitLabel="Enregistrer"
+                    onSave={(s, t, tg) => handleRelUpdate(rel.id, s, t, tg)}
+                    onCancel={() => setEditingRelId(null)}
+                  />
+                )
+              }
+
+              return (
+                <div
+                  key={rel.id}
+                  className="group flex items-center gap-2 text-xs border border-white/6 rounded-lg px-3 py-2
+                    hover:border-white/15 hover:bg-slate-800/40 transition"
+                >
+                  <span className="text-slate-200 font-medium truncate flex-1">{srcName}</span>
+                  <span className="text-[10px] text-slate-500 bg-slate-700/80 px-2 py-0.5 rounded-full whitespace-nowrap flex-shrink-0">
+                    {rel.type}
+                  </span>
+                  <span className="text-slate-200 font-medium truncate flex-1 text-right">{tgtName}</span>
+
+                  {rel.isManual && (
+                    <span className="text-[9px] text-amber-400/70 border border-amber-400/20 px-1 py-0.5 rounded flex-shrink-0">
+                      M
+                    </span>
+                  )}
+
+                  {/* Boutons édition/suppression */}
+                  <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+                    <button
+                      onClick={() => { setEditingRelId(rel.id); setShowAddRelForm(false) }}
+                      title="Corriger cette relation"
+                      className="p-1 rounded text-slate-500 hover:text-cyan-400 hover:bg-cyan-500/10 transition"
+                    >
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                          d="M15.232 5.232l3.536 3.536M9 13l6.536-6.536a2 2 0 012.828 0l.172.172a2 2 0 010 2.828L12 16H9v-3z" />
+                      </svg>
+                    </button>
+                    <button
+                      onClick={() => handleRelDelete(rel.id)}
+                      title="Supprimer cette relation"
+                      className="p-1 rounded text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition"
+                    >
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                          d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M9 7V4h6v3M3 7h18" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
           </div>
         </div>
+      )}
+
+      {/* Bouton Ajouter une relation quand la section est vide */}
+      {relations.length === 0 && !showAddRelForm && entities.length > 0 && (
+        <button
+          onClick={() => setShowAddRelForm(true)}
+          className="w-full py-2 rounded-lg text-xs font-medium text-slate-500 hover:text-cyan-400
+            border border-dashed border-white/8 hover:border-cyan-500/30 hover:bg-cyan-500/5 transition"
+        >
+          + Ajouter une relation manuellement
+        </button>
       )}
 
       {/* Session ID */}
