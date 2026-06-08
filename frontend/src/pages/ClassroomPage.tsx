@@ -132,24 +132,39 @@ function SessionVisualization({
   const anomalyIds = useMemo(() => new Set(Object.keys(anomalyMap)), [anomalyMap])
 
   const handleExport = useCallback(async (format: 'pdf' | 'png', type: 'map' | 'timeline' | 'summary') => {
-    if (!sessionId) return
+    if (!sessionId) { toast.error('Aucune session active'); return }
     try {
       const response = await fetch(`/api/export/${type}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId, entities, relations, graph, format }),
+        body: JSON.stringify({
+          data: {
+            entities,
+            relations,
+            timeline: entities
+              .filter(e => e.date)
+              .map(e => ({ date: e.date, title: e.name, description: `Entité ${e.type} détectée` })),
+            graph,
+          },
+          format,
+        }),
       })
-      if (!response.ok) throw new Error()
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}))
+        throw new Error(err.error ?? `HTTP ${response.status}`)
+      }
       const blob = await response.blob()
-      const url = window.URL.createObjectURL(blob)
+      const url  = window.URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `export-${type}.${format}`
+      link.download = `temporal-atlas-${type}.${format}`
       document.body.appendChild(link)
       link.click()
       document.body.removeChild(link)
       window.URL.revokeObjectURL(url)
-    } catch {
+      toast.success('Export téléchargé')
+    } catch (err) {
+      console.error('Export error:', err)
       toast.error('Erreur lors de l\'export')
     }
   }, [sessionId, entities, relations, graph])
@@ -252,18 +267,110 @@ function SessionVisualization({
 }
 
 // ─── Analytics panel (classroom version) ─────────────────────────────────────
+
+// Attribue un rôle lisible à une entité selon son type et son rang PageRank
+function entityRole(type: string, rank: number): string {
+  if (type === 'PER') {
+    if (rank === 1) return 'Acteur central du récit'
+    if (rank <= 3) return 'Figure historique importante'
+    return 'Personnage secondaire'
+  }
+  if (type === 'LOC') {
+    if (rank === 1) return 'Lieu déclencheur ou théâtre principal'
+    if (rank <= 3) return 'Lieu stratégique clé'
+    return 'Lieu mentionné dans le récit'
+  }
+  if (type === 'EVT') return 'Événement structurant du récit'
+  if (type === 'ORG') return 'Organisation ou alliance centrale'
+  if (type === 'DATE') return 'Repère chronologique majeur'
+  return 'Entité centrale'
+}
+
+// Traduit les raisons techniques d'anomalie en langage accessible
+function humanizeAnomalyReason(reason: string, score: number): { text: string; level: 'high' | 'medium' | 'low' } {
+  const level: 'high' | 'medium' | 'low' = score >= 0.7 ? 'high' : score >= 0.4 ? 'medium' : 'low'
+  const r = reason.toLowerCase()
+  if (r.includes('geoloc') || r.includes('coordinates'))
+    return { text: 'Lieu sans coordonnées géographiques identifiées — non visible sur la carte', level }
+  if (r.includes('temporal') || r.includes('date') || r.includes('no_date'))
+    return { text: 'Entité sans date précise — difficilement situable dans le temps', level }
+  if (r.includes('isolated') || r.includes('no_relation'))
+    return { text: 'Peu ou pas de relations avec les autres entités du texte', level }
+  if (r.includes('outlier') || r.includes('distant'))
+    return { text: 'Se distingue nettement des autres entités du même type', level }
+  if (r.includes('confidence') || r.includes('low_conf'))
+    return { text: 'Extraite avec une faible confiance — à vérifier dans le texte source', level }
+  return { text: 'Caractéristiques inhabituelles par rapport au reste du texte', level }
+}
+
+// Génère une explication narrative pour chaque type de récurrence
+function patternExplanation(patternType: string): string {
+  const t = patternType.toLowerCase()
+  if (t.includes('conflict') || t.includes('war') || t.includes('battle'))
+    return 'Ces deux périodes partagent une structure de conflit armé : alliances militaires, affrontements et traités de paix.'
+  if (t.includes('dynasty') || t.includes('empire') || t.includes('kingdom'))
+    return 'Structure dynastique similaire : transmission du pouvoir, souverains et territoires comparables.'
+  if (t.includes('revolution') || t.includes('revolt') || t.includes('uprising'))
+    return 'Changements politiques majeurs dans les deux périodes : mêmes acteurs collectifs, mêmes tensions sociales.'
+  if (t.includes('trade') || t.includes('commerce') || t.includes('economic'))
+    return 'Réseaux commerciaux similaires : mêmes routes, mêmes acteurs économiques, mêmes produits échangés.'
+  if (t.includes('religion') || t.includes('church') || t.includes('faith'))
+    return 'Similitudes religieuses : institutions, propagation de croyances et conflits de doctrine comparables.'
+  return 'Structure historique similaire : mêmes types d\'entités, mêmes relations, même dynamique narrative.'
+}
+
 function ClassroomAnalyticsPanel({ data, entities }: { data: AnalyticsData | null; entities: Entity[] }) {
+  const entityMap = useMemo(() => {
+    const m: Record<string, Entity> = {}
+    entities.forEach((e) => { m[e.id] = e })
+    return m
+  }, [entities])
+
   const entityNameMap = useMemo(() => {
     const m: Record<string, string> = {}
     entities.forEach((e) => { m[e.id] = e.name })
     return m
   }, [entities])
 
+  // ── Lecture guidée ──────────────────────────────────────────────────────────
+  const guidedReading = useMemo(() => {
+    const persons = entities.filter(e => e.type === 'PER').slice(0, 3)
+    const locs    = entities.filter(e => e.type === 'LOC').slice(0, 3)
+    const events  = entities.filter(e => e.type === 'EVT').slice(0, 2)
+    const dates   = entities.filter(e => e.type === 'DATE')
+    const years   = dates.map(d => parseInt((d.date ?? d.name).slice(0, 4), 10)).filter(y => y > 0 && y < 2200)
+    const minYear = years.length ? Math.min(...years) : null
+    const maxYear = years.length ? Math.max(...years) : null
+    return { persons, locs, events, minYear, maxYear }
+  }, [entities])
+
+  // ── Résumé final ────────────────────────────────────────────────────────────
+  const conclusion = useMemo(() => {
+    const { persons, locs, events, minYear, maxYear } = guidedReading
+    const parts: string[] = []
+    if (minYear && maxYear && minYear !== maxYear)
+      parts.push(`Le texte couvre la période ${minYear}–${maxYear} (${maxYear - minYear} ans).`)
+    else if (minYear)
+      parts.push(`Le texte se situe autour de l'année ${minYear}.`)
+    if (persons.length)
+      parts.push(`Les figures centrales sont ${persons.map(p => p.name).join(', ')}.`)
+    if (events.length)
+      parts.push(`L'événement structurant est « ${events[0].name} ».`)
+    if (locs.length)
+      parts.push(`L'action se déroule principalement à ${locs.slice(0, 2).map(l => l.name).join(' et ')}.`)
+    if ((data?.clusters?.length ?? 0) > 1)
+      parts.push(`L'analyse identifie ${data!.clusters!.length} foyers historiques distincts.`)
+    if ((data?.patterns?.length ?? 0) > 0)
+      parts.push(`Des récurrences structurelles sont détectées avec d'autres périodes historiques.`)
+    return parts.join(' ')
+  }, [guidedReading, data])
+
   if (!data) {
     return (
       <div className="p-8 text-center text-slate-500">
         <svg className="w-10 h-10 text-slate-600 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
+            d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
         </svg>
         <p className="font-semibold text-sm">Données ML en cours de chargement…</p>
         <p className="text-xs mt-1 text-slate-600">Les analytics sont calculés automatiquement après l'analyse.</p>
@@ -274,114 +381,259 @@ function ClassroomAnalyticsPanel({ data, entities }: { data: AnalyticsData | nul
   const top5PR = [...(data.pagerank ?? [])].sort((a, b) => a.rank - b.rank).slice(0, 5)
 
   return (
-    <div className="p-4 space-y-4">
-      {/* Intro explanation */}
-      <div className="bg-gradient-to-br from-slate-900 to-slate-900/50 border border-cyan-500/20 rounded-xl p-4">
-        <h3 className="text-sm font-semibold text-cyan-300 mb-2 flex items-center gap-2">
-          Que voyez-vous ici ?
+    <div className="p-4 space-y-4 overflow-y-auto">
+
+      {/* ── 1. Lecture guidée ──────────────────────────────────────────────── */}
+      <section className="bg-gradient-to-br from-cyan-950/60 to-slate-900/60 border border-cyan-500/25 rounded-xl p-4">
+        <h3 className="text-xs font-bold text-cyan-300 uppercase tracking-widest mb-3">
+          Lecture guidée du document
         </h3>
-        <p className="text-xs text-slate-300 leading-relaxed">
-          Les <strong className="text-white">Analytics</strong> sont des analyses statistiques calculées automatiquement par l'IA sur le texte étudié.
-          Elles permettent de repérer <strong className="text-cyan-300">les personnages, lieux ou événements les plus importants</strong>,
-          de détecter des <strong className="text-cyan-300">éléments inhabituels</strong>, et de regrouper les événements par <strong className="text-cyan-300">époque et région</strong>.
-        </p>
-      </div>
+        <div className="space-y-2 text-[12px] text-slate-300 leading-relaxed">
+          {guidedReading.events.length > 0 && (
+            <p>
+              Ce texte traite principalement de{' '}
+              <span className="font-semibold text-red-300">
+                {guidedReading.events.map(e => e.name).join(' et ')}
+              </span>.
+            </p>
+          )}
+          {guidedReading.persons.length > 0 && (
+            <p>
+              Les acteurs principaux sont{' '}
+              {guidedReading.persons.map((p, i) => (
+                <span key={p.id}>
+                  <span className="font-semibold text-blue-300">{p.name}</span>
+                  {i < guidedReading.persons.length - 1 ? ', ' : ''}
+                </span>
+              ))}.
+            </p>
+          )}
+          {guidedReading.locs.length > 0 && (
+            <p>
+              L'action se déroule à{' '}
+              {guidedReading.locs.map((l, i) => (
+                <span key={l.id}>
+                  <span className="font-semibold text-emerald-300">{l.name}</span>
+                  {i < guidedReading.locs.length - 1 ? ', ' : ''}
+                </span>
+              ))}.
+            </p>
+          )}
+          {guidedReading.minYear && guidedReading.maxYear && (
+            <p>
+              La période couverte s'étend de{' '}
+              <span className="font-semibold text-amber-300">{guidedReading.minYear}</span>
+              {guidedReading.minYear !== guidedReading.maxYear && (
+                <> à <span className="font-semibold text-amber-300">{guidedReading.maxYear}</span></>
+              )}.
+            </p>
+          )}
+        </div>
+      </section>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* PageRank */}
+
+        {/* ── 2. PageRank → Rôles ──────────────────────────────────────────── */}
         <section className="bg-slate-900 rounded-xl p-4 border border-slate-700">
-          <h3 className="text-xs font-semibold text-yellow-400 mb-2 flex items-center gap-1.5">
-            Entités les plus influentes
+          <h3 className="text-xs font-bold text-yellow-400 uppercase tracking-widest mb-1">
+            Rôle de chaque entité
           </h3>
-          <p className="text-[11px] text-slate-400 leading-snug mb-3">
-            <strong className="text-slate-300">PageRank</strong> est l'algorithme utilisé par Google pour classer les pages web.
-            Ici, il identifie les entités les plus <em>centrales</em> dans le récit : celles qui sont liées à beaucoup d'autres.
+          <p className="text-[10px] text-slate-500 mb-3 leading-snug">
+            L'algorithme PageRank identifie les entités les plus <em>connectées</em> dans le récit.
+            Plus une entité est liée à d'autres, plus elle est centrale.
           </p>
-          {top5PR.length === 0 ? <p className="text-xs text-slate-500">Aucun résultat</p> : (
-            <ol className="space-y-2">
-              {top5PR.map((pr) => (
-                <li key={pr.nodeId} className="flex items-center gap-3">
-                  <span className="text-yellow-400 font-bold text-xs w-5">#{pr.rank}</span>
-                  <span className="text-slate-200 text-xs truncate flex-1">{entityNameMap[pr.nodeId] || pr.nodeId}</span>
-                  <span className="text-slate-500 text-[10px]" title="Score d'influence">{(pr.score * 100).toFixed(2)}%</span>
-                </li>
-              ))}
-            </ol>
-          )}
+          {top5PR.length === 0
+            ? <p className="text-xs text-slate-500">Aucun résultat</p>
+            : (
+              <ol className="space-y-2.5">
+                {top5PR.map((pr) => {
+                  const ent = entityMap[pr.nodeId]
+                  const name = entityNameMap[pr.nodeId] || pr.nodeId
+                  const type = ent?.type ?? 'PER'
+                  const role = entityRole(type, pr.rank)
+                  const typeColors: Record<string, string> = {
+                    PER: '#3b82f6', LOC: '#22c55e', ORG: '#a855f7', EVT: '#ef4444', DATE: '#eab308',
+                  }
+                  const color = typeColors[type] ?? '#94a3b8'
+                  return (
+                    <li key={pr.nodeId} className="flex items-start gap-2.5">
+                      <span className="text-yellow-400 font-bold text-xs w-5 flex-shrink-0 mt-0.5">
+                        #{pr.rank}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-slate-100 text-xs font-semibold truncate">{name}</span>
+                          <span className="text-[9px] px-1.5 py-0.5 rounded font-medium"
+                            style={{ color, background: `${color}20` }}>
+                            {type}
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-slate-500 mt-0.5 leading-snug">{role}</p>
+                      </div>
+                      <span className="text-[10px] text-slate-600 flex-shrink-0 mt-0.5">
+                        {(pr.score * 100).toFixed(1)}%
+                      </span>
+                    </li>
+                  )
+                })}
+              </ol>
+            )}
         </section>
 
-        {/* Anomalies */}
+        {/* ── 3. Anomalies simplifiées ─────────────────────────────────────── */}
         <section className="bg-slate-900 rounded-xl p-4 border border-slate-700">
-          <h3 className="text-xs font-semibold text-red-400 mb-2 flex items-center gap-1.5">
-            Anomalies détectées ({data.anomalies?.length ?? 0})
+          <h3 className="text-xs font-bold text-red-400 uppercase tracking-widest mb-1">
+            Signaux inhabituels ({data.anomalies?.length ?? 0})
           </h3>
-          <p className="text-[11px] text-slate-400 leading-snug mb-3">
-            Entités qui sortent du lot — par exemple un lieu très éloigné des autres, une date isolée, ou un personnage qui n'a presque aucune relation.
-            Cela peut indiquer une <em>information à vérifier</em> ou un détail historique remarquable.
+          <p className="text-[10px] text-slate-500 mb-3 leading-snug">
+            Ces entités présentent des caractéristiques atypiques par rapport au reste du texte.
+            Chaque signal peut indiquer une information à approfondir.
           </p>
-          {!data.anomalies?.length ? <p className="text-xs text-slate-500">Aucune anomalie</p> : (
-            <ul className="space-y-2">
-              {data.anomalies.slice(0, 6).map((a) => (
-                <li key={a.entityId} className="flex items-start gap-2">
-                  <span className="text-red-400 text-xs mt-0.5 flex-shrink-0">●</span>
-                  <div>
-                    <p className="text-slate-200 text-xs font-medium">{entityNameMap[a.entityId] || a.entityId}</p>
-                    <p className="text-slate-500 text-[10px]">{a.reason} · {(a.anomalyScore * 100).toFixed(0)}%</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
+          {!data.anomalies?.length
+            ? <p className="text-xs text-slate-500">Aucun signal inhabituel — toutes les entités sont cohérentes.</p>
+            : (
+              <ul className="space-y-2.5">
+                {data.anomalies.slice(0, 5).map((a) => {
+                  const { text, level } = humanizeAnomalyReason(a.reason, a.anomalyScore)
+                  const dot = level === 'high' ? 'bg-red-400' : level === 'medium' ? 'bg-amber-400' : 'bg-emerald-400'
+                  const badge = level === 'high'
+                    ? 'text-red-300 bg-red-950/50 border-red-800/40'
+                    : level === 'medium'
+                    ? 'text-amber-300 bg-amber-950/50 border-amber-800/40'
+                    : 'text-emerald-300 bg-emerald-950/50 border-emerald-800/40'
+                  const levelLabel = level === 'high' ? 'A vérifier' : level === 'medium' ? 'Doute' : 'Mineur'
+                  return (
+                    <li key={a.entityId} className="flex items-start gap-2">
+                      <span className={`w-2 h-2 rounded-full flex-shrink-0 mt-1 ${dot}`} />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="text-slate-200 text-xs font-semibold">
+                            {entityNameMap[a.entityId] || a.entityId}
+                          </p>
+                          <span className={`text-[9px] font-medium px-1.5 py-0.5 rounded border ${badge}`}>
+                            {levelLabel}
+                          </span>
+                        </div>
+                        <p className="text-slate-500 text-[10px] mt-0.5 leading-snug">{text}</p>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
         </section>
 
-        {/* Clusters */}
+        {/* ── 4. Clusters visuels (arbre temporel) ─────────────────────────── */}
         <section className="bg-slate-900 rounded-xl p-4 border border-slate-700">
-          <h3 className="text-xs font-semibold text-blue-400 mb-2 flex items-center gap-1.5">
-            Regroupements spatio-temporels ({data.clusters?.length ?? 0})
+          <h3 className="text-xs font-bold text-blue-400 uppercase tracking-widest mb-1">
+            Foyers historiques ({data.clusters?.length ?? 0})
           </h3>
-          <p className="text-[11px] text-slate-400 leading-snug mb-3">
-            L'IA regroupe les événements qui se sont passés <em>à la même époque</em> et <em>dans la même région</em>.
-            Chaque cluster correspond à un « foyer » historique du document.
+          <p className="text-[10px] text-slate-500 mb-3 leading-snug">
+            L'IA regroupe les entités par époque et région géographique.
+            Chaque foyer représente un « nœud » du récit historique.
           </p>
-          {!data.clusters?.length ? <p className="text-xs text-slate-500">Aucun cluster</p> : (
-            <ul className="space-y-2">
-              {data.clusters.map((c) => (
-                <li key={c.id} className="border border-slate-700 rounded-lg p-2.5">
-                  <p className="text-slate-200 text-xs font-medium truncate">{c.label}</p>
-                  <p className="text-slate-500 text-[10px] mt-0.5">{c.temporalPeriod} · {c.eventIds?.length ?? 0} entités</p>
-                </li>
-              ))}
-            </ul>
-          )}
+          {!data.clusters?.length
+            ? <p className="text-xs text-slate-500">Aucun foyer identifié.</p>
+            : (
+              <div className="space-y-3">
+                {data.clusters.map((c, ci) => {
+                  const members = (c.eventIds ?? [])
+                    .slice(0, 5)
+                    .map(id => entityNameMap[id])
+                    .filter(Boolean)
+                  const clusterColors = ['#3b82f6', '#22c55e', '#a855f7', '#ef4444', '#eab308']
+                  const clr = clusterColors[ci % clusterColors.length]
+                  return (
+                    <div key={c.id} className="relative pl-4">
+                      {/* Ligne verticale */}
+                      <div className="absolute left-0 top-1 bottom-1 w-px"
+                        style={{ background: `${clr}50` }} />
+                      {/* Période */}
+                      <div className="flex items-center gap-2 mb-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full flex-shrink-0 -ml-[5px]"
+                          style={{ background: clr }} />
+                        <span className="text-[11px] font-bold" style={{ color: clr }}>
+                          {c.temporalPeriod || c.label}
+                        </span>
+                        <span className="text-[9px] text-slate-600">
+                          {c.eventIds?.length ?? 0} entités
+                        </span>
+                      </div>
+                      {/* Membres */}
+                      {members.length > 0 && (
+                        <div className="ml-3 space-y-0.5">
+                          {members.map((m, i) => (
+                            <div key={i} className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                              <span className="text-slate-700">└</span>
+                              <span>{m}</span>
+                            </div>
+                          ))}
+                          {(c.eventIds?.length ?? 0) > 5 && (
+                            <p className="text-[10px] text-slate-600 ml-3">
+                              + {(c.eventIds?.length ?? 0) - 5} autres
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
         </section>
 
-        {/* Patterns */}
+        {/* ── 5. Récurrences expliquées ────────────────────────────────────── */}
         <section className="bg-slate-900 rounded-xl p-4 border border-slate-700">
-          <h3 className="text-xs font-semibold text-purple-400 mb-2 flex items-center gap-1.5">
+          <h3 className="text-xs font-bold text-purple-400 uppercase tracking-widest mb-1">
             Récurrences historiques ({data.patterns?.length ?? 0})
           </h3>
-          <p className="text-[11px] text-slate-400 leading-snug mb-3">
-            Détecte des <em>schémas qui se répètent</em> à travers les époques ou les civilisations — par exemple deux conflits, deux dynasties, ou deux révolutions structurellement similaires.
+          <p className="text-[10px] text-slate-500 mb-3 leading-snug">
+            Schémas qui se répètent à travers les époques : deux conflits, deux révolutions ou deux dynasties
+            présentant la même structure.
           </p>
-          {!data.patterns?.length ? (
-            <p className="text-xs text-slate-500">Pas assez de données pour détecter des récurrences.</p>
-          ) : (
-            <ul className="space-y-2">
-              {data.patterns.map((p) => (
-                <li key={p.id} className="border border-purple-900/50 bg-purple-950/20 rounded-lg p-2.5">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="text-purple-300 text-[10px] font-bold bg-purple-900/40 px-2 py-0.5 rounded">
-                      {(p.similarity * 100).toFixed(0)}% similaires
-                    </span>
-                    <span className="text-slate-400 text-[10px]">{p.patternType}</span>
-                  </div>
-                  <p className="text-slate-300 text-xs">{p.period1} ↔ {p.period2}</p>
-                </li>
-              ))}
-            </ul>
-          )}
+          {!data.patterns?.length
+            ? <p className="text-xs text-slate-500">Pas assez de données pour détecter des récurrences.</p>
+            : (
+              <ul className="space-y-3">
+                {data.patterns.map((p) => {
+                  const explanation = p.description || patternExplanation(p.patternType)
+                  return (
+                    <li key={p.id} className="border border-purple-900/40 bg-purple-950/20 rounded-lg p-3">
+                      <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                        <span className="text-purple-200 text-[10px] font-bold bg-purple-900/50 px-2 py-0.5 rounded">
+                          {(p.similarity * 100).toFixed(0)}% similaires
+                        </span>
+                        <span className="text-slate-400 text-[10px] capitalize">{p.patternType}</span>
+                      </div>
+                      <p className="text-slate-200 text-xs font-medium mb-1">
+                        {p.period1}
+                        <span className="text-slate-600 mx-2">—</span>
+                        {p.period2}
+                      </p>
+                      <p className="text-[10px] text-slate-500 leading-snug italic">
+                        {explanation}
+                      </p>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
         </section>
       </div>
+
+      {/* ── 6. Conclusion automatique ─────────────────────────────────────── */}
+      {conclusion && (
+        <section className="bg-gradient-to-br from-slate-800/60 to-slate-900/60 border border-white/10 rounded-xl p-4">
+          <h3 className="text-xs font-bold text-slate-300 uppercase tracking-widest mb-2">
+            Conclusion automatique
+          </h3>
+          <p className="text-[12px] text-slate-300 leading-relaxed">{conclusion}</p>
+          <p className="text-[10px] text-slate-600 mt-2 italic">
+            Generé automatiquement a partir des entités extraites — à compléter avec votre analyse.
+          </p>
+        </section>
+      )}
+
     </div>
   )
 }

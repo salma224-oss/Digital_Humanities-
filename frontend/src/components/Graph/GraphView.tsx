@@ -16,7 +16,37 @@ import {
   mergeGraphRelations,
   assignClusters,
   clusterColor,
+  CLUSTER_COLORS,
 } from '@/services/graphRelations'
+import {
+  analyzeKnowledgeGraph,
+  type GraphAnalysisResult,
+} from '@/services/graphAnalysisApi'
+
+/** Couleur sémantique d'une arête selon la nature de la relation */
+function edgeSemanticColor(relType: string): string {
+  const t = (relType || '').toLowerCase()
+  if (/combat|attaque|défait|guerre|ravage|siège|conflit/.test(t)) return '#ef4444'  // rouge   conflit
+  if (/dirige|règne|ordonne|commande|gouverne|titre/.test(t))       return '#a855f7'  // violet  hiérarchie
+  if (/fonde|déclenche|cause|provoque|succède|hérite/.test(t))      return '#6366f1'  // indigo  causalité
+  if (/allié|traité|épouse|alliance|signe|pacte/.test(t))           return '#14b8a6'  // teal    alliance
+  if (/situé|localisé|capitale|né_à|mort_à|origine/.test(t))        return '#22c55e'  // vert    spatial
+  return '#38bdf8'  // bleu ciel  — autre relation explicite
+}
+
+/** Explication humaine d'une relation pour l'info-bulle */
+function explainRelation(relType: string, sourceName: string, targetName: string): string {
+  const t = (relType || '').toLowerCase()
+  if (/combat|attaque|défait/.test(t))  return `Conflit armé ou confrontation entre ${sourceName} et ${targetName}`
+  if (/dirige|règne|ordonne/.test(t))   return `${sourceName} exerce une autorité sur ${targetName}`
+  if (/fonde|crée|établit/.test(t))     return `${sourceName} est à l'origine de ${targetName}`
+  if (/succède|hérite/.test(t))         return `${sourceName} prend la suite de ${targetName}`
+  if (/allié|traité|alliance/.test(t))  return `Alliance ou accord entre ${sourceName} et ${targetName}`
+  if (/situé|localisé|né_à/.test(t))    return `${sourceName} est localisé à ${targetName}`
+  if (/participe/.test(t))              return `${sourceName} participe à ${targetName}`
+  if (/co_occurrence|cooccurrence/.test(t)) return `${sourceName} et ${targetName} co-apparaissent dans le texte (lien faible)`
+  return `${sourceName} — ${relType.replace(/_/g, ' ')} → ${targetName}`
+}
 
 const TYPE_COLORS: Record<string, string> = {
   PER: '#3b82f6',
@@ -83,11 +113,16 @@ export default function GraphView({
   const containerRef = useRef<HTMLDivElement>(null)
   const simRef = useRef<d3.Simulation<GNode, GLink> | null>(null)
   const [activeTypes, setActiveTypes] = useState<Set<string>>(new Set(ALL_TYPES))
-  const [linkMode, setLinkMode] = useState<LinkMode>('all')
+  // Par défaut : liens explicites seulement (co-occurrences masquées → réduction du bruit)
+  const [linkMode, setLinkMode] = useState<LinkMode>('explicit')
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
   // Container dimensions tracked via ResizeObserver so the simulation
   // starts only after the DOM has settled (avoids clientWidth = 0 at mount).
   const [containerSize, setContainerSize] = useState({ w: 0, h: 0 })
+  // LLM graph analysis state
+  const [graphAnalysis, setGraphAnalysis] = useState<GraphAnalysisResult | null>(null)
+  const [isAnalyzing, setIsAnalyzing] = useState(false)
+  const [analysisOpen, setAnalysisOpen] = useState(false)
 
   const understanding = useMemo(
     () => buildDocumentUnderstanding(entities, relations, originalText),
@@ -160,6 +195,25 @@ export default function GraphView({
     }
   }, [])
 
+  const handleAnalyze = useCallback(async () => {
+    if (isAnalyzing || entities.length === 0) return
+    setIsAnalyzing(true)
+    setAnalysisOpen(true)
+    const communityList = clusters.map(c => ({
+      id: c.id,
+      label: c.label,
+      member_ids: c.eventIds,
+    }))
+    const result = await analyzeKnowledgeGraph(
+      entities,
+      relations,
+      originalText,
+      communityList,
+    )
+    setGraphAnalysis(result)
+    setIsAnalyzing(false)
+  }, [entities, relations, originalText, clusters, isAnalyzing])
+
   // Watch container size — simulation rebuilds only when dimensions are ready.
   useEffect(() => {
     const el = containerRef.current
@@ -194,14 +248,31 @@ export default function GraphView({
       if (r.targetId) degreeMap.set(r.targetId, (degreeMap.get(r.targetId) || 0) + 1)
     })
 
-    // Give each node an initial position spread in a circle so that the
-    // force simulation can separate them from the start (avoids all nodes
-    // piling on origin when container dimensions were not yet available).
+    // Pré-calcule les centres de cluster pour l'initialisation + force de séparation
+    const clusterCenters = new Map<string, { x: number; y: number }>()
+    if (clusters.length > 1) {
+      clusters.forEach((c, i) => {
+        const angle = (i / clusters.length) * 2 * Math.PI - Math.PI / 2
+        const r = Math.min(W, H) * 0.30
+        clusterCenters.set(c.id, {
+          x: W / 2 + r * Math.cos(angle),
+          y: H / 2 + r * Math.sin(angle),
+        })
+      })
+    }
+
+    // Positions initiales : nœuds regroupés près de leur centre de cluster,
+    // sinon disposés en cercle — évite le pile-up au centre au démarrage.
     const spread = Math.min(W, H) * 0.28
     const nodes: GNode[] = filteredEntities.map((e, i) => {
       const pr = pagerankMap[e.id]
       const ca = clusterAssignments.get(e.id)
-      const angle = (i / Math.max(filteredEntities.length, 1)) * 2 * Math.PI
+      const clusterId = ca?.clusterId
+      const cc = clusterId ? clusterCenters.get(clusterId) : undefined
+      const angle = cc
+        ? Math.random() * 2 * Math.PI
+        : (i / Math.max(filteredEntities.length, 1)) * 2 * Math.PI
+      const r = cc ? Math.random() * 55 + 20 : spread
       return {
         id: e.id,
         name: e.name,
@@ -210,10 +281,10 @@ export default function GraphView({
         radius: rScale(pr?.score ?? 0) + Math.min(degreeMap.get(e.id) || 0, 6) * 0.8,
         rank: pr?.rank ?? 999,
         prScore: pr?.score ?? 0,
-        clusterId: ca?.clusterId,
+        clusterId,
         degree: degreeMap.get(e.id) || 0,
-        x: W / 2 + spread * Math.cos(angle) + (Math.random() - 0.5) * 40,
-        y: H / 2 + spread * Math.sin(angle) + (Math.random() - 0.5) * 40,
+        x: (cc?.x ?? W / 2) + r * Math.cos(angle) + (Math.random() - 0.5) * 20,
+        y: (cc?.y ?? H / 2) + r * Math.sin(angle) + (Math.random() - 0.5) * 20,
       }
     })
 
@@ -263,11 +334,49 @@ export default function GraphView({
       .data(links)
       .enter()
       .append('line')
-      .attr('stroke', d => (d.linkSource === 'cooccurrence' ? '#334155' : '#38bdf8'))
-      .attr('stroke-width', d => (d.linkSource === 'cooccurrence' ? 1 : 1.5) + d.confidence * 1.2)
-      .attr('stroke-opacity', d => (d.linkSource === 'cooccurrence' ? 0.45 : 0.75))
+      .attr('stroke', d =>
+        d.linkSource === 'cooccurrence' ? '#334155' : edgeSemanticColor(d.type)
+      )
+      .attr('stroke-width', d => (d.linkSource === 'cooccurrence' ? 1 : 1.8) + d.confidence * 1.0)
+      .attr('stroke-opacity', d => (d.linkSource === 'cooccurrence' ? 0.35 : 0.80))
       .attr('stroke-dasharray', d => (d.linkSource === 'cooccurrence' ? '4,3' : 'none'))
       .attr('marker-end', d => (d.linkSource === 'explicit' ? 'url(#arrow)' : null))
+      .on('mouseover', (ev: MouseEvent, d: GLink) => {
+        const container = containerRef.current!
+        const rect = container.getBoundingClientRect()
+        const src = typeof d.source === 'object' ? (d.source as GNode).name : String(d.source)
+        const tgt = typeof d.target === 'object' ? (d.target as GNode).name : String(d.target)
+        const color = d.linkSource === 'cooccurrence' ? '#64748b' : edgeSemanticColor(d.type)
+        d3.select(containerRef.current!)
+          .selectAll<HTMLDivElement, unknown>('.graph-tooltip')
+          .style('display', 'block')
+          .style('left', `${ev.clientX - rect.left + 14}px`)
+          .style('top', `${ev.clientY - rect.top - 14}px`)
+          .html(`
+            <div style="font-weight:700;color:${color};margin-bottom:4px">
+              ${d.type.replace(/_/g, ' ')}
+            </div>
+            <div style="color:#94a3b8;font-size:10px;margin-bottom:3px">
+              ${explainRelation(d.type, src, tgt)}
+            </div>
+            <div style="color:#475569;font-size:10px">
+              Confiance : ${Math.round(d.confidence * 100)} %
+              ${d.linkSource === 'cooccurrence' ? ' · co-occurrence (lien faible)' : ''}
+            </div>
+          `)
+      })
+      .on('mousemove', (ev: MouseEvent) => {
+        const rect = containerRef.current!.getBoundingClientRect()
+        d3.select(containerRef.current!)
+          .selectAll<HTMLDivElement, unknown>('.graph-tooltip')
+          .style('left', `${ev.clientX - rect.left + 14}px`)
+          .style('top', `${ev.clientY - rect.top - 14}px`)
+      })
+      .on('mouseout', () => {
+        d3.select(containerRef.current!)
+          .selectAll<HTMLDivElement, unknown>('.graph-tooltip')
+          .style('display', 'none')
+      })
 
     const linkLabelSel = linkG.selectAll<SVGTextElement, GLink>('text')
       .data(links.filter(l => l.linkSource === 'explicit'))
@@ -304,6 +413,7 @@ export default function GraphView({
       .data(nodes)
       .enter()
       .append('g')
+      .attr('class', 'node-group')
       .attr('cursor', 'grab')
       .call(
         d3
@@ -422,6 +532,22 @@ export default function GraphView({
         sim.alpha(0.3).restart()
       })
 
+    // Étiquettes flottantes de cluster — se repositionnent au centroïde à chaque tick
+    const clusterLabelSel = g
+      .append('g')
+      .attr('class', 'cluster-labels')
+      .attr('pointer-events', 'none')
+      .selectAll<SVGTextElement, (typeof clusters)[0]>('text')
+      .data(clusters.filter(c => (c.eventIds?.length ?? 0) > 0))
+      .enter()
+      .append('text')
+      .attr('text-anchor', 'middle')
+      .attr('font-size', 11)
+      .attr('font-weight', '700')
+      .attr('letter-spacing', '0.04em')
+      .attr('fill', (_, i) => CLUSTER_COLORS[i % CLUSTER_COLORS.length] + 'cc')
+      .text(d => d.label)
+
     const sim = d3
       .forceSimulation<GNode>(nodes)
       .force(
@@ -432,13 +558,28 @@ export default function GraphView({
           .distance(d => {
             const s = d.source as GNode
             const t = d.target as GNode
-            return 70 + s.radius + t.radius + (d.linkSource === 'cooccurrence' ? 30 : 0)
+            return 90 + s.radius + t.radius + (d.linkSource === 'cooccurrence' ? 50 : 0)
           })
-          .strength(d => (d.linkSource === 'cooccurrence' ? 0.35 : 0.65)),
+          .strength(d => (d.linkSource === 'cooccurrence' ? 0.15 : 0.55)),
       )
-      .force('charge', d3.forceManyBody<GNode>().strength(d => -(d.radius * 22 + d.degree * 8)))
-      .force('center', d3.forceCenter(W / 2, H / 2).strength(0.08))
-      .force('collide', d3.forceCollide<GNode>().radius(d => d.radius + 12).strength(0.9))
+      // Répulsion renforcée : les nœuds se repoussent davantage → graphe lisible
+      .force('charge', d3.forceManyBody<GNode>().strength(d => -(d.radius * 55 + d.degree * 22)))
+      // Force centrale faible : laisse les clusters se déployer
+      .force('center', d3.forceCenter(W / 2, H / 2).strength(0.04))
+      .force('collide', d3.forceCollide<GNode>().radius(d => d.radius + 18).strength(0.9))
+
+    // Force de séparation de clusters : attire chaque nœud vers le centroïde de son cluster
+    if (clusterCenters.size > 0) {
+      sim.force('cluster', (alpha: number) => {
+        nodes.forEach(node => {
+          if (!node.clusterId) return
+          const cc = clusterCenters.get(node.clusterId)
+          if (!cc) return
+          node.vx = (node.vx ?? 0) + (cc.x - (node.x ?? 0)) * alpha * 0.10
+          node.vy = (node.vy ?? 0) + (cc.y - (node.y ?? 0)) * alpha * 0.10
+        })
+      })
+    }
 
     // Tick handler updates SVG directly — no React state mutation so no re-renders.
     sim.on('tick', () => {
@@ -451,6 +592,17 @@ export default function GraphView({
         .attr('x', d => ((d.source as GNode).x! + (d.target as GNode).x!) / 2)
         .attr('y', d => ((d.source as GNode).y! + (d.target as GNode).y!) / 2)
       nodeSel.attr('transform', d => `translate(${d.x},${d.y})`)
+
+      // Repositionne chaque étiquette de cluster au-dessus du centroïde de ses membres
+      clusterLabelSel.attr('x', d => {
+        const members = nodes.filter(n => n.clusterId === d.id)
+        if (!members.length) return -9999
+        return members.reduce((s, n) => s + (n.x ?? 0), 0) / members.length
+      }).attr('y', d => {
+        const members = nodes.filter(n => n.clusterId === d.id)
+        if (!members.length) return -9999
+        return Math.min(...members.map(n => (n.y ?? 0) - n.radius)) - 14
+      })
     })
 
     simRef.current = sim
@@ -471,13 +623,47 @@ export default function GraphView({
     // selectedNodeId intentionally excluded — handled by the effect below
   ])
 
-  // Visual-only update for selection: just stroke the chosen circle without rebuilding the sim.
+  // Focus mode : sélection d'un nœud → mise en évidence du voisinage immédiat.
+  // Mise à jour visuelle uniquement — pas de reconstruction de la simulation.
   useEffect(() => {
     if (!svgRef.current) return
-    d3.select(svgRef.current)
-      .selectAll<SVGCircleElement, GNode>('.node-circle-main')
+    const svg = d3.select(svgRef.current)
+
+    // Toujours mettre à jour le stroke du nœud sélectionné
+    svg.selectAll<SVGCircleElement, GNode>('.node-circle-main')
       .attr('stroke', d => (d.id === selectedNodeId ? '#fff' : (TYPE_COLORS[d.type] || '#6b7280')))
       .attr('stroke-width', d => (d.id === selectedNodeId ? 3 : 2))
+
+    if (!selectedNodeId) {
+      // Réinitialise l'opacité de tout le graphe
+      svg.selectAll<SVGGElement, GNode>('.node-group').attr('opacity', 1)
+      svg.selectAll<SVGLineElement, GLink>('line')
+        .attr('stroke-opacity', d => d.linkSource === 'cooccurrence' ? 0.45 : 0.75)
+      return
+    }
+
+    // Trouve tous les nœuds directement connectés au nœud sélectionné
+    const connectedIds = new Set<string>([selectedNodeId])
+    svg.selectAll<SVGLineElement, GLink>('line').each(d => {
+      const src = typeof d.source === 'object' ? (d.source as GNode).id : String(d.source)
+      const tgt = typeof d.target === 'object' ? (d.target as GNode).id : String(d.target)
+      if (src === selectedNodeId) connectedIds.add(tgt)
+      if (tgt === selectedNodeId) connectedIds.add(src)
+    })
+
+    // Estompe les nœuds non connectés
+    svg.selectAll<SVGGElement, GNode>('.node-group')
+      .attr('opacity', d => connectedIds.has(d.id) ? 1 : 0.10)
+
+    // Estompe les liens non impliqués, met en valeur les liens du nœud sélectionné
+    svg.selectAll<SVGLineElement, GLink>('line')
+      .attr('stroke-opacity', d => {
+        const src = typeof d.source === 'object' ? (d.source as GNode).id : String(d.source)
+        const tgt = typeof d.target === 'object' ? (d.target as GNode).id : String(d.target)
+        if (src === selectedNodeId || tgt === selectedNodeId)
+          return d.linkSource === 'cooccurrence' ? 0.6 : 0.95
+        return 0.04
+      })
   }, [selectedNodeId])
 
   if (entities.length === 0) {
@@ -575,6 +761,35 @@ export default function GraphView({
         >
           Réorganiser
         </button>
+
+        <button
+          type="button"
+          onClick={handleAnalyze}
+          disabled={isAnalyzing || entities.length === 0}
+          className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold border transition
+            ${isAnalyzing
+              ? 'border-purple-500/40 text-purple-300 bg-purple-500/10 cursor-wait'
+              : 'border-purple-500/40 text-purple-300 hover:bg-purple-500/15 hover:text-purple-200'
+            } disabled:opacity-40 disabled:cursor-not-allowed`}
+        >
+          {isAnalyzing ? (
+            <>
+              <svg className="w-3 h-3 animate-spin" viewBox="0 0 24 24" fill="none">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.4 0 0 5.4 0 12h4z" />
+              </svg>
+              Analyse…
+            </>
+          ) : (
+            <>
+              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                  d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+              </svg>
+              Analyser avec l'IA
+            </>
+          )}
+        </button>
       </div>
 
       <div className="flex gap-3 flex-1 min-h-0" style={{ minHeight: 420 }}>
@@ -589,13 +804,23 @@ export default function GraphView({
               </div>
             ))}
             <div className="mt-2 pt-2 border-t border-slate-700 space-y-1">
-              <div className="flex items-center gap-1.5">
-                <span className="w-4 h-0.5 bg-sky-400" />
-                <span className="text-slate-500">Relation IA</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-4 h-0.5 border-t border-dashed border-slate-500" />
-                <span className="text-slate-500">Co-occurrence</span>
+              <p className="text-[9px] text-slate-600 font-semibold uppercase tracking-wide mb-1">Types de liens</p>
+              {[
+                { color:'#ef4444', label:'Conflit / Guerre' },
+                { color:'#a855f7', label:'Hiérarchie' },
+                { color:'#6366f1', label:'Causalité' },
+                { color:'#14b8a6', label:'Alliance' },
+                { color:'#22c55e', label:'Spatial' },
+                { color:'#38bdf8', label:'Autre' },
+              ].map(({ color, label }) => (
+                <div key={label} className="flex items-center gap-1.5">
+                  <span className="w-4 h-0.5 rounded" style={{ background: color }} />
+                  <span className="text-slate-500 text-[10px]">{label}</span>
+                </div>
+              ))}
+              <div className="flex items-center gap-1.5 mt-1 pt-1 border-t border-slate-800">
+                <span className="w-4 h-0.5 border-t border-dashed border-slate-600" />
+                <span className="text-slate-600 text-[10px]">Co-occurrence (bruit)</span>
               </div>
             </div>
           </div>
@@ -606,6 +831,116 @@ export default function GraphView({
 
         {/* Analysis panel */}
         <aside className="w-56 flex-shrink-0 rounded-xl border border-white/10 bg-slate-900/80 p-3 overflow-y-auto">
+
+          {/* ── Analyse IA (Digital Humanities) ── */}
+          {(isAnalyzing || graphAnalysis) && (
+            <div className="mb-4">
+              <button
+                type="button"
+                onClick={() => setAnalysisOpen(v => !v)}
+                className="w-full flex items-center justify-between text-[10px] font-bold uppercase
+                  tracking-wider text-purple-300 mb-1.5 hover:text-purple-200 transition"
+              >
+                <span>Analyse IA</span>
+                <span className="text-slate-500">{analysisOpen ? '▲' : '▼'}</span>
+              </button>
+
+              {analysisOpen && (
+                <div className="space-y-2.5">
+                  {isAnalyzing && (
+                    <div className="flex items-center gap-2 text-[11px] text-slate-400 py-2">
+                      <svg className="w-3 h-3 animate-spin flex-shrink-0" viewBox="0 0 24 24" fill="none">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.4 0 0 5.4 0 12h4z" />
+                      </svg>
+                      Analyse en cours…
+                    </div>
+                  )}
+
+                  {graphAnalysis && !isAnalyzing && (
+                    <>
+                      {!graphAnalysis.success && graphAnalysis.error && (
+                        <p className="text-[10px] text-red-400 italic">{graphAnalysis.error}</p>
+                      )}
+
+                      {graphAnalysis.summary && (
+                        <div className="bg-purple-500/8 border border-purple-500/20 rounded-lg p-2">
+                          <p className="text-[10px] font-bold text-purple-300 mb-1">Résumé</p>
+                          <p className="text-[10px] text-slate-300 leading-relaxed">{graphAnalysis.summary}</p>
+                        </div>
+                      )}
+
+                      {graphAnalysis.narrative && graphAnalysis.narrative !== graphAnalysis.summary && (
+                        <div>
+                          <p className="text-[10px] font-bold text-cyan-300 mb-1">Récit principal</p>
+                          <p className="text-[10px] text-slate-400 leading-relaxed">{graphAnalysis.narrative}</p>
+                        </div>
+                      )}
+
+                      {graphAnalysis.central_entities.length > 0 && (
+                        <div>
+                          <p className="text-[10px] font-bold text-amber-300 mb-1">Figures centrales</p>
+                          <ul className="space-y-1.5">
+                            {graphAnalysis.central_entities.slice(0, 4).map((ce, i) => (
+                              <li key={i} className="text-[10px] border-l-2 border-amber-500/40 pl-2">
+                                <span className="text-slate-200 font-semibold">{ce.name}</span>
+                                <span className="block text-slate-500 leading-snug mt-0.5">{ce.role}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {graphAnalysis.thematic_groups.length > 0 && (
+                        <div>
+                          <p className="text-[10px] font-bold text-emerald-300 mb-1">Groupes thématiques</p>
+                          <ul className="space-y-1.5">
+                            {graphAnalysis.thematic_groups.slice(0, 3).map((tg, i) => (
+                              <li key={i} className="text-[10px] border-l-2 border-emerald-500/40 pl-2">
+                                <span className="text-slate-200 font-semibold">{tg.theme}</span>
+                                <span className="block text-slate-500 leading-snug mt-0.5 line-clamp-2">{tg.description}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {graphAnalysis.conflicts.length > 0 && (
+                        <div>
+                          <p className="text-[10px] font-bold text-red-300 mb-1">Conflits détectés</p>
+                          <ul className="space-y-1">
+                            {graphAnalysis.conflicts.slice(0, 3).map((c, i) => (
+                              <li key={i} className="text-[10px] text-slate-400 border-l-2 border-red-500/40 pl-2">
+                                <span className="text-red-300 font-semibold">{c.type}</span>
+                                {c.parties.length > 0 && (
+                                  <span className="text-slate-500"> · {c.parties.join(' vs ')}</span>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {(graphAnalysis.anomalies.length > 0 || graphAnalysis.coherence_issues.length > 0) && (
+                        <div>
+                          <p className="text-[10px] font-bold text-orange-300 mb-1">Anomalies / incohérences</p>
+                          <ul className="space-y-1">
+                            {[...graphAnalysis.anomalies, ...graphAnalysis.coherence_issues].slice(0, 3).map((a, i) => (
+                              <li key={i} className="text-[10px] text-orange-400 before:content-['!'] before:mr-1.5 before:font-bold">
+                                {a}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+              <div className="border-t border-white/8 mt-3 mb-3" />
+            </div>
+          )}
+
           <p className="text-[10px] font-bold uppercase tracking-wider text-purple-300 mb-2">
             Nœuds centraux
           </p>

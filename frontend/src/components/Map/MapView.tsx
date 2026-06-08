@@ -5,10 +5,12 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import mapboxgl from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
+import * as d3 from 'd3'
 import type { Entity, Relation } from '@/types'
 import { buildDocumentUnderstanding } from '@/services/documentInsights'
 import UnderstandingPanel from '@/components/Insight/UnderstandingPanel'
 
+// Couleur par défaut (fallback) — chaque type a sa propre couleur via TYPE_COLORS
 const MARKER_COLOR = '#dc2626'
 
 const DASH_SEQUENCE = [
@@ -24,6 +26,36 @@ const TYPE_COLORS: Record<string, string> = {
 }
 const TYPE_LABELS: Record<string, string> = {
   PER: 'Personnes', LOC: 'Lieux', ORG: 'Organisations', EVT: 'Événements', DATE: 'Dates',
+}
+
+/** Couleurs des marqueurs par type d'entité — palette du demo (LOC=bleu, PER=orange, EVT=vert) */
+const MAP_MARKER_COLORS: Record<string, string> = {
+  LOC:  '#6baed6',  // bleu
+  PER:  '#fd8d3c',  // orange
+  EVT:  '#74c476',  // vert
+  ORG:  '#a855f7',  // violet
+  DATE: '#9e9ac8',  // lavande
+}
+
+/** Catégorise une relation pour lui assigner une couleur sémantique sur la carte */
+function getRelationCategory(relType: string): string {
+  const t = (relType || '').toLowerCase()
+  if (/combat|attaque|défait|guerre|ravage|siège|conquête|conflit/.test(t)) return 'conflict'
+  if (/dirige|règne|ordonne|commande|gouverne|titre|autorité/.test(t)) return 'power'
+  if (/propag|déplace|migre|fuit|arrive|traverse|envahit|part/.test(t)) return 'move'
+  if (/allié|traité|épouse|alliance|signe|pacte|accord/.test(t)) return 'alliance'
+  if (/fonde|déclenche|cause|provoque|succède|hérite/.test(t)) return 'cause'
+  return 'default'
+}
+
+/** Couleur hex de la catégorie de relation */
+const RELATION_CATEGORY_COLORS: Record<string, string> = {
+  conflict:  '#ef4444',  // rouge   — conflit armé
+  power:     '#a855f7',  // violet  — hiérarchie / pouvoir
+  move:      '#f97316',  // orange  — propagation / déplacement
+  alliance:  '#14b8a6',  // teal    — alliance / traité
+  cause:     '#6366f1',  // indigo  — causalité / fondation
+  default:   '#3b82f6',  // bleu    — autre
 }
 
 // Accent-free lowercase key for fuzzy name matching between backend names and entity names
@@ -144,9 +176,7 @@ export default function MapView({
   const dashStepRef = useRef(0)
   const initialFitDoneRef = useRef(false)
   const [mapReady, setMapReady] = useState(false)
-  const [currentTime, setCurrentTime] = useState<Date | null>(null)
-  const [isPlaying, setIsPlaying] = useState(false)
-  const playIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const [selectedYear, setSelectedYear] = useState<number | null>(null)
   const [storypin, setStorypin] = useState<StorypinState | null>(null)
   const [webglError, setWebglError] = useState(false)
   const [selectedEntity, setSelectedEntity] = useState<Entity | null>(null)
@@ -161,25 +191,17 @@ export default function MapView({
     [entities]
   )
 
-  const timeRange = useMemo(() => {
-    const dated = geocodedEntities.filter(e => e.date)
-    if (!dated.length) return null
-    const ms = dated.map(e => new Date(e.date!).getTime()).filter(n => !isNaN(n))
-    if (!ms.length) return null
-    return { min: new Date(Math.min(...ms)), max: new Date(Math.max(...ms)) }
-  }, [geocodedEntities])
-
-  useEffect(() => {
-    if (timeRange && !currentTime) setCurrentTime(timeRange.min)
-  }, [timeRange, currentTime])
+  // ── 4-6 timeline events for D3 overlay ────────────────────────────────────
+  const timelineEvents = useMemo(() => extractTimelineEvents(entities), [entities])
 
   const visibleEntities = useMemo(() => {
-    if (!currentTime) return geocodedEntities
+    if (selectedYear === null) return geocodedEntities
     return geocodedEntities.filter(e => {
-      if (!e.date) return true
-      return new Date(e.date) <= currentTime
+      const y = parseEntityYear(e)
+      if (y === null) return true
+      return y <= selectedYear
     })
-  }, [geocodedEntities, currentTime])
+  }, [geocodedEntities, selectedYear])
 
   const visibleIds = useMemo(() => new Set(visibleEntities.map(e => e.id)), [visibleEntities])
 
@@ -307,7 +329,9 @@ export default function MapView({
 
       const popup = buildPopup(entity, entities, relations, sessionId, originalText, onEntityExplain, handleStorypinRequest)
 
-      const marker = new mapboxgl.Marker({ color: MARKER_COLOR, anchor: 'bottom', scale: 0.95 })
+      // Couleur du marqueur selon le type — palette demo (LOC=bleu, PER=orange, EVT=vert…)
+      const markerColor = MAP_MARKER_COLORS[entity.type] ?? MAP_MARKER_COLORS.LOC
+      const marker = new mapboxgl.Marker({ color: markerColor, anchor: 'bottom', scale: 0.95 })
         .setLngLat([lng, lat])
         .setPopup(popup)
         .addTo(map.current!)
@@ -396,15 +420,26 @@ export default function MapView({
 
   useEffect(() => {
     if (!map.current || !mapReady) return
-    for (const id of ['arcs-flow', 'arcs-glow']) {
+
+    // Nettoyage complet des couches et sources précédentes
+    for (const id of ['arcs-flow', 'arcs-glow', 'arc-labels', 'cluster-circles', 'cluster-count']) {
       if (map.current.getLayer(id)) map.current.removeLayer(id)
     }
-    if (map.current.getSource('arcs')) map.current.removeSource('arcs')
+    for (const src of ['arcs', 'arc-labels-src', 'clusters-src']) {
+      if (map.current.getSource(src)) map.current.removeSource(src)
+    }
     stopArcAnimation()
 
-    if (!visibleRelations.length) return
+    // Filtrer : seulement les relations explicites et significatives (pas co-occurrence bruit)
+    const sigRelations = visibleRelations.filter(r =>
+      r.type !== 'co_occurrence' && r.type !== 'co-occurrence' && (r.confidence ?? 0.5) >= 0.45
+    )
 
-    const features: GeoJSON.Feature<GeoJSON.LineString>[] = visibleRelations.flatMap(rel => {
+    // ── Arcs de flux géographiques (Bézier quadratique) ────────────────────
+    const arcFeatures: GeoJSON.Feature<GeoJSON.LineString>[] = []
+    const midpointFeatures: GeoJSON.Feature<GeoJSON.Point>[] = []
+
+    sigRelations.forEach(rel => {
       const src = rel.sourceId
         ? entities.find(e => e.id === rel.sourceId)
         : findEntityByName(entities, rel.sourceName)
@@ -415,77 +450,170 @@ export default function MapView({
         !src || !tgt
         || src.latitude == null || src.longitude == null
         || tgt.latitude == null || tgt.longitude == null
-      ) return []
+      ) return
 
       const s: [number, number] = [Number(src.longitude), Number(src.latitude)]
       const t: [number, number] = [Number(tgt.longitude), Number(tgt.latitude)]
       const mx = (s[0] + t[0]) / 2
       const my = (s[1] + t[1]) / 2
       const dist = Math.hypot(t[0] - s[0], t[1] - s[1])
-      const ctrl: [number, number] = [mx, my + dist * 0.2]
+      const ctrl: [number, number] = [mx, my + dist * 0.25]
+
       const pts: [number, number][] = []
-      for (let i = 0; i <= 30; i++) {
-        const tt = i / 30
+      for (let i = 0; i <= 32; i++) {
+        const tt = i / 32
         pts.push([
           (1 - tt) ** 2 * s[0] + 2 * (1 - tt) * tt * ctrl[0] + tt ** 2 * t[0],
           (1 - tt) ** 2 * s[1] + 2 * (1 - tt) * tt * ctrl[1] + tt ** 2 * t[1],
         ])
       }
-      return [{
+
+      const relCategory = getRelationCategory(rel.type)
+      arcFeatures.push({
         type: 'Feature' as const,
         geometry: { type: 'LineString' as const, coordinates: pts },
-        properties: { relType: rel.type },
-      }]
-    })
-
-    if (!features.length) return
-
-    map.current.addSource('arcs', {
-      type: 'geojson',
-      data: { type: 'FeatureCollection', features },
-    })
-    map.current.addLayer({
-      id: 'arcs-glow',
-      type: 'line',
-      source: 'arcs',
-      layout: { 'line-join': 'round', 'line-cap': 'round' },
-      paint: {
-        'line-color': '#f97316',
-        'line-width': 5,
-        'line-opacity': 0.2,
-        'line-blur': 2,
-      },
-    })
-    map.current.addLayer({
-      id: 'arcs-flow',
-      type: 'line',
-      source: 'arcs',
-      layout: { 'line-join': 'round', 'line-cap': 'round' },
-      paint: {
-        'line-color': '#fb923c',
-        'line-width': 2.5,
-        'line-opacity': 0.85,
-        'line-dasharray': DASH_SEQUENCE[0],
-      },
-    })
-    startArcAnimation()
-  }, [visibleRelations, entities, mapReady, startArcAnimation, stopArcAnimation])
-
-  // Auto-play slider
-  useEffect(() => {
-    if (!isPlaying || !timeRange) return
-    playIntervalRef.current = setInterval(() => {
-      setCurrentTime(prev => {
-        if (!prev) return timeRange.min
-        const next = new Date(prev.getTime() + (timeRange.max.getTime() - timeRange.min.getTime()) / 60)
-        if (next >= timeRange.max) { setIsPlaying(false); return timeRange.max }
-        return next
+        properties: { relType: rel.type, relCategory },
       })
-    }, 200)
-    return () => { if (playIntervalRef.current) clearInterval(playIntervalRef.current) }
-  }, [isPlaying, timeRange])
 
-  const formatDate = (d: Date) => d.toLocaleDateString('fr-FR', { year: 'numeric', month: 'short' })
+      // Point médian de la courbe (t=0.5) pour placer le label
+      const mid: [number, number] = [
+        0.25 * s[0] + 0.5 * ctrl[0] + 0.25 * t[0],
+        0.25 * s[1] + 0.5 * ctrl[1] + 0.25 * t[1],
+      ]
+      midpointFeatures.push({
+        type: 'Feature' as const,
+        geometry: { type: 'Point' as const, coordinates: mid },
+        properties: { label: rel.type.replace(/_/g, ' ') },
+      })
+    })
+
+    if (arcFeatures.length > 0) {
+      map.current.addSource('arcs', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: arcFeatures },
+      })
+
+      // Halo coloré selon la catégorie de relation
+      map.current.addLayer({
+        id: 'arcs-glow',
+        type: 'line',
+        source: 'arcs',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': [
+            'match', ['get', 'relCategory'],
+            'conflict', RELATION_CATEGORY_COLORS.conflict,
+            'power',    RELATION_CATEGORY_COLORS.power,
+            'move',     RELATION_CATEGORY_COLORS.move,
+            'alliance', RELATION_CATEGORY_COLORS.alliance,
+            'cause',    RELATION_CATEGORY_COLORS.cause,
+            RELATION_CATEGORY_COLORS.default,
+          ] as mapboxgl.ExpressionSpecification,
+          'line-width': 6,
+          'line-opacity': 0.18,
+          'line-blur': 3,
+        },
+      })
+
+      // Flux animé coloré par type de relation
+      map.current.addLayer({
+        id: 'arcs-flow',
+        type: 'line',
+        source: 'arcs',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': [
+            'match', ['get', 'relCategory'],
+            'conflict', RELATION_CATEGORY_COLORS.conflict,
+            'power',    RELATION_CATEGORY_COLORS.power,
+            'move',     RELATION_CATEGORY_COLORS.move,
+            'alliance', RELATION_CATEGORY_COLORS.alliance,
+            'cause',    RELATION_CATEGORY_COLORS.cause,
+            RELATION_CATEGORY_COLORS.default,
+          ] as mapboxgl.ExpressionSpecification,
+          'line-width': 2.5,
+          'line-opacity': 0.9,
+          'line-dasharray': DASH_SEQUENCE[0],
+        },
+      })
+      startArcAnimation()
+    }
+
+    // ── Labels explicatifs sur les connexions ──────────────────────────────
+    if (midpointFeatures.length > 0) {
+      map.current.addSource('arc-labels-src', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: midpointFeatures },
+      })
+      map.current.addLayer({
+        id: 'arc-labels',
+        type: 'symbol',
+        source: 'arc-labels-src',
+        layout: {
+          'text-field': ['get', 'label'],
+          'text-size': 11,
+          'text-font': ['Open Sans Regular', 'Arial Unicode MS Regular'],
+          'text-anchor': 'center',
+          'text-allow-overlap': false,
+          'text-ignore-placement': false,
+        },
+        paint: {
+          'text-color': '#e2e8f0',
+          'text-halo-color': '#0f172a',
+          'text-halo-width': 1.5,
+        },
+      })
+    }
+
+    // ── Clusters géographiques (lieux proches regroupés en rouge) ──────────
+    const locFeatures: GeoJSON.Feature<GeoJSON.Point>[] = visibleEntities
+      .filter(e => e.type === 'LOC' && e.latitude != null && e.longitude != null)
+      .map(e => ({
+        type: 'Feature' as const,
+        geometry: { type: 'Point' as const, coordinates: [Number(e.longitude), Number(e.latitude)] },
+        properties: { name: e.name },
+      }))
+
+    if (locFeatures.length >= 2) {
+      map.current.addSource('clusters-src', {
+        type: 'geojson',
+        cluster: true,
+        clusterMaxZoom: 7,
+        clusterRadius: 55,
+        data: { type: 'FeatureCollection', features: locFeatures },
+      } as unknown as mapboxgl.SourceSpecification)
+
+      map.current.addLayer({
+        id: 'cluster-circles',
+        type: 'circle',
+        source: 'clusters-src',
+        filter: ['has', 'point_count'],
+        paint: {
+          'circle-color': '#dc2626',
+          'circle-radius': [
+            'step', ['get', 'point_count'], 20, 3, 28, 6, 38,
+          ] as mapboxgl.ExpressionSpecification,
+          'circle-opacity': 0.82,
+          'circle-stroke-width': 2,
+          'circle-stroke-color': '#fff',
+        },
+      })
+
+      map.current.addLayer({
+        id: 'cluster-count',
+        type: 'symbol',
+        source: 'clusters-src',
+        filter: ['has', 'point_count'],
+        layout: {
+          'text-field': ['get', 'point_count_abbreviated'],
+          'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
+          'text-size': 13,
+        },
+        paint: { 'text-color': '#fff' },
+      })
+    }
+  }, [visibleRelations, visibleEntities, entities, mapReady, startArcAnimation, stopArcAnimation])
+
 
   if (entities.length === 0) return <EmptyState icon="map" message="Analysez un texte pour afficher la carte" />
   if (geocodedEntities.length === 0) return <EmptyState icon="warn" message={`Aucun lieu géocodé — ${entities.length} entité(s) extraite(s)`} />
@@ -501,6 +629,9 @@ export default function MapView({
       <div className="absolute top-4 left-4 z-10 max-w-sm">
         <UnderstandingPanel understanding={understanding} focus="geographic" compact />
       </div>
+
+      {/* Validation des entités */}
+      <EntityRequirementsHint entities={entities} />
 
       {/* Légende */}
       <div className="absolute bottom-4 left-4 z-10 bg-black/70 backdrop-blur-sm rounded-lg px-3 py-2 space-y-1.5">
@@ -522,24 +653,23 @@ export default function MapView({
         )}
       </div>
 
-      {/* Frise temporelle intégrée — filtre les lieux visibles selon la date */}
-      {timeRange && (
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 bg-black/75 backdrop-blur-sm rounded-2xl shadow-2xl p-4 w-80">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-white/80">Évolution dans le temps</span>
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-white/60">{currentTime ? formatDate(currentTime) : ''}</span>
-              <button onClick={() => setIsPlaying(p => !p)} className="w-6 h-6 rounded-full bg-blue-500 hover:bg-blue-400 flex items-center justify-center text-white transition-colors" title={isPlaying ? 'Pause' : 'Play'}>
-                {isPlaying ? '⏸' : '▶'}
-              </button>
-            </div>
-          </div>
-          <input type="range" min={timeRange.min.getTime()} max={timeRange.max.getTime()} value={currentTime?.getTime() ?? timeRange.min.getTime()} onChange={e => { setIsPlaying(false); setCurrentTime(new Date(+e.target.value)) }} className="w-full h-1.5 rounded-full appearance-none cursor-pointer" style={{ accentColor: '#3b82f6', background: 'rgba(255,255,255,0.2)' }} />
-          <div className="flex justify-between mt-1.5">
-            <span className="text-[10px] text-white/40">{formatDate(timeRange.min)}</span>
-            <span className="text-[10px] text-white/40">{formatDate(timeRange.max)}</span>
-          </div>
-        </div>
+      {/* D3 Timeline — frise chronologique intégrée */}
+      {timelineEvents.length >= 2 && (
+        <D3TimelineOverlay
+          events={timelineEvents}
+          selectedYear={selectedYear}
+          onEventClick={(year, entity) => {
+            setSelectedYear(prev => prev === year ? null : year)
+            if (entity.latitude != null && entity.longitude != null && map.current) {
+              map.current.flyTo({
+                center: [entity.longitude, entity.latitude],
+                zoom: 6,
+                duration: 900,
+                essential: true,
+              })
+            }
+          }}
+        />
       )}
 
       {/* Entity detail card — bottom-right */}
@@ -1410,6 +1540,242 @@ function WebGLFallback({ entities, relations }: { entities: Entity[]; relations:
           </div>
         ))}
       </div>
+    </div>
+  )
+}
+
+// ── Utilitaires pour la timeline ─────────────────────────────────────────────
+
+function parseEntityYear(entity: Entity): number | null {
+  const src = entity.date || (entity.type === 'DATE' ? entity.name : '') || ''
+  const m = src.match(/\b(\d{1,4})\b/)
+  if (!m) return null
+  const y = parseInt(m[1])
+  if (y === 0 || y > 2100) return null
+  const isBC = /av\.?\s*j\.?-?c|avant.?j[eé]sus|\bbc\b/i.test(src)
+  return isBC ? -y : y
+}
+
+/** Extract 4–6 key events chronologically from entities for the D3 timeline */
+function extractTimelineEvents(entities: Entity[]): Array<{
+  year: number; label: string; entity: Entity; color: string; type: string
+}> {
+  const parsed: Array<{ year: number; label: string; entity: Entity }> = []
+
+  for (const e of entities) {
+    const year = parseEntityYear(e)
+    if (year === null) continue
+    parsed.push({ year, label: e.name, entity: e })
+  }
+
+  if (parsed.length === 0) return []
+
+  // Sort chronologically, deduplicate by year (keep highest-priority type)
+  const TYPE_PRIORITY: Record<string, number> = { EVT: 4, PER: 3, ORG: 2, LOC: 1, DATE: 0 }
+  const byYear = new Map<number, typeof parsed[0]>()
+  for (const item of parsed) {
+    const existing = byYear.get(item.year)
+    if (!existing || (TYPE_PRIORITY[item.entity.type] ?? 0) > (TYPE_PRIORITY[existing.entity.type] ?? 0)) {
+      byYear.set(item.year, item)
+    }
+  }
+  const sorted = [...byYear.values()].sort((a, b) => a.year - b.year)
+
+  // Pick 4–6 evenly distributed events (prefer EVT > PER > LOC > DATE)
+  const target = Math.min(6, Math.max(4, sorted.length))
+  let result: typeof sorted
+
+  if (sorted.length <= target) {
+    result = sorted
+  } else {
+    // Always include first and last; fill middle evenly
+    const step = (sorted.length - 1) / (target - 1)
+    result = Array.from({ length: target }, (_, i) => sorted[Math.round(i * step)])
+    // Deduplicate after rounding
+    result = result.filter((v, i, a) => i === 0 || v.year !== a[i - 1].year)
+  }
+
+  return result.map(r => ({
+    ...r,
+    color: TYPE_COLORS[r.entity.type] || '#94a3b8',
+    type:  r.entity.type,
+  }))
+}
+
+// ── D3 Timeline Overlay — intégrée dans la carte ──────────────────────────────
+
+function D3TimelineOverlay({
+  events,
+  selectedYear,
+  onEventClick,
+}: {
+  events: Array<{ year: number; label: string; entity: Entity; color: string; type: string }>
+  selectedYear: number | null
+  onEventClick: (year: number, entity: Entity) => void
+}) {
+  const svgRef       = useRef<SVGSVGElement>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(700)
+
+  useEffect(() => {
+    if (!containerRef.current) return
+    const ro = new ResizeObserver(entries => setWidth(entries[0].contentRect.width))
+    ro.observe(containerRef.current)
+    return () => ro.disconnect()
+  }, [])
+
+  useEffect(() => {
+    if (!svgRef.current || events.length < 2) return
+
+    const ml = 60, mr = 60, h = 88
+    const innerW = Math.max(100, width - ml - mr)
+
+    const years = events.map(e => e.year)
+    const [minY, maxY] = [Math.min(...years), Math.max(...years)]
+    const pad = Math.max((maxY - minY) * 0.08, 10)
+
+    const xScale = d3.scaleLinear()
+      .domain([minY - pad, maxY + pad])
+      .range([0, innerW])
+
+    const svg = d3.select(svgRef.current)
+    svg.selectAll('*').remove()
+    svg.attr('width', width).attr('height', h)
+
+    const g = svg.append('g').attr('transform', `translate(${ml},32)`)
+
+    // ── Axis line ───────────────────────────────────────────────────────────
+    g.append('line')
+      .attr('x1', 0).attr('y1', 0)
+      .attr('x2', innerW).attr('y2', 0)
+      .attr('stroke', 'rgba(255,255,255,0.20)')
+      .attr('stroke-width', 1.5)
+
+    // Arrow at right end
+    g.append('path')
+      .attr('d', `M${innerW},0 l-7,-4 l0,8 Z`)
+      .attr('fill', 'rgba(255,255,255,0.20)')
+
+    // ── Events ──────────────────────────────────────────────────────────────
+    events.forEach((event) => {
+      const x    = xScale(event.year)
+      const sel  = selectedYear === event.year
+      const col  = event.color
+      const r    = sel ? 7 : 5
+      const tick = g.append('g').attr('transform', `translate(${x},0)`)
+        .style('cursor', 'pointer')
+        .on('click', () => onEventClick(event.year, event.entity))
+
+      // Tick mark
+      tick.append('line')
+        .attr('y1', -10).attr('y2', 10)
+        .attr('stroke', sel ? '#fff' : col)
+        .attr('stroke-width', sel ? 2 : 1.5)
+        .attr('opacity', sel ? 1 : 0.7)
+
+      // Circle
+      tick.append('circle')
+        .attr('r', r)
+        .attr('fill', sel ? '#fff' : col)
+        .attr('stroke', col)
+        .attr('stroke-width', sel ? 0 : 2)
+
+      // Year label (below axis)
+      const yearStr = event.year < 0 ? `${Math.abs(event.year)} av. J.-C.` : String(event.year)
+      tick.append('text')
+        .attr('y', 20)
+        .attr('text-anchor', 'middle')
+        .attr('fill', sel ? '#22d3ee' : 'rgba(255,255,255,0.45)')
+        .attr('font-size', sel ? '10px' : '9px')
+        .attr('font-weight', sel ? '700' : '400')
+        .attr('font-family', 'monospace')
+        .text(yearStr)
+
+      // Event label (above axis, truncated)
+      const lbl = event.label.length > 18 ? event.label.slice(0, 16) + '…' : event.label
+      tick.append('text')
+        .attr('y', -16)
+        .attr('text-anchor', 'middle')
+        .attr('fill', sel ? '#fff' : col)
+        .attr('font-size', sel ? '11px' : '10px')
+        .attr('font-weight', sel ? '700' : '500')
+        .text(lbl)
+
+      // Type badge (small dot next to label when selected)
+      if (sel) {
+        tick.append('circle')
+          .attr('cx', lbl.length * 3.3 + 8)
+          .attr('cy', -20)
+          .attr('r', 3.5)
+          .attr('fill', col)
+      }
+    })
+
+    // ── Selected year indicator ──────────────────────────────────────────────
+    if (selectedYear !== null) {
+      const cx = xScale(selectedYear)
+      g.append('line')
+        .attr('x1', cx).attr('y1', -28)
+        .attr('x2', cx).attr('y2', 28)
+        .attr('stroke', '#22d3ee')
+        .attr('stroke-width', 1)
+        .attr('stroke-dasharray', '3,2')
+        .attr('opacity', 0.6)
+    }
+
+  }, [events, selectedYear, width])
+
+  const hasFilter = selectedYear !== null
+
+  return (
+    <div
+      ref={containerRef}
+      className="absolute bottom-0 left-0 right-0 z-10"
+      style={{ background: 'linear-gradient(to top, rgba(0,0,0,0.82) 60%, transparent)' }}>
+
+      {/* Header row */}
+      <div className="flex items-center justify-between px-4 pt-3 pb-0">
+        <span className="text-[10px] font-bold text-white/50 uppercase tracking-widest">
+          Frise chronologique · {events.length} événements
+        </span>
+        {hasFilter && (
+          <span className="flex items-center gap-1 text-[10px] text-cyan-400">
+            <span className="w-2 h-2 rounded-full bg-cyan-400 inline-block" />
+            Filtré : {selectedYear! < 0 ? `${Math.abs(selectedYear!)} av. J.-C.` : selectedYear} — recliquez pour réinitialiser
+          </span>
+        )}
+      </div>
+
+      {/* D3 SVG */}
+      <svg ref={svgRef} style={{ display: 'block', overflow: 'visible' }} />
+    </div>
+  )
+}
+
+// ── Badge de validation des entités ──────────────────────────────────────────
+
+function EntityRequirementsHint({ entities }: { entities: Entity[] }) {
+  const locCount = entities.filter(e => e.type === 'LOC').length
+  const perCount = entities.filter(e => e.type === 'PER').length
+  const evtCount = entities.filter(e => e.type === 'EVT').length
+
+  const missing: string[] = []
+  if (locCount < 3) missing.push(`lieux (${locCount}/3)`)
+  if (perCount < 1) missing.push('personnage')
+  if (evtCount < 1) missing.push('événement')
+
+  if (missing.length === 0) return null
+
+  return (
+    <div className="absolute top-16 left-4 z-10 flex items-center gap-2 px-3 py-1.5 rounded-lg"
+      style={{ background: 'rgba(245,158,11,0.15)', border: '1px solid rgba(245,158,11,0.30)' }}>
+      <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="#fbbf24" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+          d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+      </svg>
+      <span className="text-[10px] text-amber-300 leading-tight">
+        Carte partielle — manque : {missing.join(', ')}
+      </span>
     </div>
   )
 }

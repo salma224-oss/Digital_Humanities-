@@ -122,13 +122,26 @@ const ACADEMIC_RULES = [
   { pattern: /research\./,   role: 'professor' },
 ];
 
+// ─── Exceptions individuelles ────────────────────────────────────────────────
+// Emails spécifiques qui reçoivent un rôle particulier
+// indépendamment de leur domaine (utile pour les démonstrations PFE)
+const ROLE_EXCEPTIONS = {
+  'salmaoulk18@gmail.com': 'professor',
+};
+
 const detectRoleFromEmail = (email) => {
+  const normalized = email.toLowerCase().trim();
+
+  // Vérifier les exceptions individuelles en priorité
+  if (ROLE_EXCEPTIONS[normalized]) {
+    return ROLE_EXCEPTIONS[normalized];
+  }
+
   // Non-academic emails → explorer role.
   // Academic emails are still classified into student/professor below.
   if (!isVerifiedAcademicDomain(email)) {
     return 'explorer';
   }
-  const normalized = email.toLowerCase();
   for (const rule of ACADEMIC_RULES) {
     if (rule.pattern.test(normalized)) {
       return rule.role;
@@ -424,6 +437,14 @@ router.post('/login', async (req, res) => {
         message: 'Invalid credentials.',
       });
     }
+    // Appliquer les exceptions de rôle individuelles
+    // (surcharge le rôle stocké en DB pour les comptes de démonstration)
+    if (ROLE_EXCEPTIONS[user.email?.toLowerCase()]) {
+      user.role = ROLE_EXCEPTIONS[user.email.toLowerCase()];
+      user.preferred_mode = 'classroom';
+      console.log(`[LOGIN] Exception rôle appliquée : ${user.email} → ${user.role}`);
+    }
+
     console.log(`[LOGIN OK] ${user.email} (${user.role})`);
 
     // Generate tokens

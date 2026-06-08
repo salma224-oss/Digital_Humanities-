@@ -54,7 +54,9 @@ app.use('/api/auth', authRateLimiter, authRoutes);
 
 // Protected routes (require authentication)
 app.use('/api/sessions', authenticate, sessionRoutes);
-app.use('/api/export', authenticate, exportRoutes);
+// Export est une opération stateless (conversion données → PDF/PNG)
+// optionalAuth suffit : l'utilisateur peut exporter sans être connecté
+app.use('/api/export', optionalAuth, exportRoutes);
 app.use('/api/analysis', analysisRoutes);
 
 app.get('/', (req, res) => {

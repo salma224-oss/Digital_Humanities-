@@ -273,12 +273,23 @@ Copier `.env.example` en `.env` dans chaque répertoire et renseigner :
 ## Auteur
 
 **Salma Oulkiass**  
-Etudiante en Master — Ingénierie des Données  
+Etudiante en Industrial Engineering | AI & Data Science 
 Université Mohammed V de Rabat  
 Contact : salmaoulk18@gmail.com
 
-Encadrant : [Nom de l'encadrant]
+Encadrant : SALAH EDDINE ESSEBBAR
 
 ---
 
 *Temporal Atlas — PFE 2025-2026*
+
+
+ cd C:\Users\hp\Desktop\PFE\temporal-atlas\backend-nlp
+ .venv\Scripts\activate
+ uvicorn app.main:app --reload --port 8000
+
+ cd C:\Users\hp\Desktop\PFE\temporal-atlas\backend-api
+ npm run dev
+
+ cd C:\Users\hp\Desktop\PFE\temporal-atlas\frontend
+ npm run dev

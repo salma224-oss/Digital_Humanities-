@@ -18,10 +18,16 @@ load_dotenv()
 # Forward standard logging (used by services) to stdout so NER messages are visible
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s - %(message)s", stream=sys.stdout)
 
+# Enable DEBUG for the timeline pipeline so every stage is visible in the logs
+logging.getLogger("app.routers.timeline").setLevel(logging.DEBUG)
+logging.getLogger("app.services.timeline_service").setLevel(logging.DEBUG)
+
 from app.routers import health, whatif, propagation, analytics
 from app.routers.process import router as process_router
 from app.routers.extract import router as extract_router
 from app.routers.historical_graph import router as historical_graph_router
+from app.routers.graph_analysis import router as graph_analysis_router
+from app.routers.timeline import router as timeline_router
 from app.services.graph_service import get_graph_service
 from app.services.geocoding_service import get_geocoding_service
 from app.services.ner_service import get_ner_service
@@ -144,6 +150,8 @@ app.include_router(whatif.router, prefix="/api/v1", tags=["What If Engine"])
 app.include_router(propagation.router, prefix="/api/v1", tags=["Propagation Engine"])
 app.include_router(analytics.router, prefix="/api/v1", tags=["Analytics"])
 app.include_router(historical_graph_router, prefix="/api/v1", tags=["Historical Knowledge Graph"])
+app.include_router(graph_analysis_router, prefix="/api/v1", tags=["Graph Analysis (DH)"])
+app.include_router(timeline_router, prefix="/api/v1", tags=["Timeline"])
 
 
 @app.get("/", tags=["Root"])

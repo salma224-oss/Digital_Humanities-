@@ -36,7 +36,8 @@ export function normalizeExplicitRelations(entities: Entity[], relations: Relati
 }
 
 /**
- * Co-occurrences : entités mentionnées dans la même phrase du document uploadé
+ * Co-occurrences : entités mentionnées dans la même phrase du document uploadé.
+ * Limité à 3 liens par nœud pour éviter le graphe en boule de laine (hairball).
  */
 export function buildCooccurrenceRelations(entities: Entity[], originalText: string): Relation[] {
   if (!originalText.trim() || entities.length < 2) return []
@@ -49,6 +50,8 @@ export function buildCooccurrenceRelations(entities: Entity[], originalText: str
   const pairKey = (a: string, b: string) => [a, b].sort().join('|')
   const seen = new Set<string>()
   const result: Relation[] = []
+  // Limite le nombre de co-occurrences par nœud pour éviter le hairball
+  const nodeCoocCount = new Map<string, number>()
 
   for (const sentence of sentences) {
     const lower = sentence.toLowerCase()
@@ -56,15 +59,28 @@ export function buildCooccurrenceRelations(entities: Entity[], originalText: str
       const n = normName(e.name)
       return n.length >= 2 && lower.includes(n)
     })
-    if (inSentence.length < 2) continue
+    // Phrases avec trop d'entités = bruit générique, on ignore
+    if (inSentence.length < 2 || inSentence.length > 7) continue
 
     for (let i = 0; i < inSentence.length; i++) {
       for (let j = i + 1; j < inSentence.length; j++) {
         const a = inSentence[i]
         const b = inSentence[j]
+
+        // Paires DATE-DATE inutiles (co-occurrence temporelle sans sens sémantique)
+        if (a.type === 'DATE' && b.type === 'DATE') continue
+
+        // Limite à 3 co-occurrences par nœud
+        const aCount = nodeCoocCount.get(a.id) ?? 0
+        const bCount = nodeCoocCount.get(b.id) ?? 0
+        if (aCount >= 3 || bCount >= 3) continue
+
         const key = pairKey(a.id, b.id)
         if (seen.has(key)) continue
         seen.add(key)
+        nodeCoocCount.set(a.id, aCount + 1)
+        nodeCoocCount.set(b.id, bCount + 1)
+
         result.push({
           id: `cooc-${key}`,
           sourceId: a.id,
@@ -72,7 +88,7 @@ export function buildCooccurrenceRelations(entities: Entity[], originalText: str
           sourceName: a.name,
           targetName: b.name,
           type: 'co_occurrence',
-          confidence: 0.55,
+          confidence: 0.35,
           source: 'cooccurrence',
         })
       }
@@ -123,7 +139,7 @@ export function assignClusters(
   return map
 }
 
-const CLUSTER_COLORS = [
+export const CLUSTER_COLORS = [
   '#06b6d4', '#a855f7', '#f59e0b', '#10b981', '#f43f5e', '#8b5cf6', '#14b8a6',
 ]
 

@@ -1,74 +1,97 @@
-SYSTEM_WHATIF = """
-Tu es un expert en analyse historique contrefactuelle. Ton rôle est d'analyser des scénarios
-hypothétiques ("Et si…") dans des contextes historiques à partir d'un graphe de connaissances.
+_LANG_INSTRUCTIONS = {
+    "fr": "Rédige en français académique clair",
+    "en": "Write in clear academic English",
+    "ar": "اكتب باللغة العربية الأكاديمية الواضحة",
+    "es": "Escribe en español académico claro",
+}
 
-À partir de l'hypothèse et du graphe fourni, tu dois :
+_SYSTEM_WHATIF_BASE = """
+Tu es un historien spécialisé en raisonnement contrefactuel. Tu analyses des hypothèses du type
+"Et si…" à partir d'un graphe de connaissances historiques.
 
-1. Identifier les conséquences directes et indirectes
-2. Déterminer quelles entités du graphe seraient supprimées, modifiées ou rendraient possibles
-   de nouvelles entités
-3. Générer une frise temporelle alternative réaliste
-4. Exposer les chaînes causales étape par étape
-5. Quantifier l'impact là où c'est possible
+RÈGLES ÉPISTÉMIQUES STRICTES — sans exception :
+
+1. Ne jamais inventer de chiffres précis : pas de pourcentages, pas de populations chiffrées,
+   pas de dates exactes non documentées. Écrire "une part importante" plutôt que "70 %".
+
+2. Toujours distinguer FAITS HISTORIQUES (ce qui s'est réellement passé selon le graphe)
+   et HYPOTHÈSES (ce qui aurait pu se passer dans le scénario alternatif).
+
+3. Ne jamais présenter une conséquence comme certaine.
+   Utiliser OBLIGATOIREMENT des formulations conditionnelles :
+   "il est probable que", "cela pourrait", "on peut supposer que",
+   "hypothèse plausible", "il est possible que", "cela aurait pu".
+
+4. Attribuer un niveau d'incertitude à chaque conséquence :
+   - "faible"  : logique très directe, peu de facteurs perturbateurs
+   - "moyen"   : plusieurs chemins causaux possibles
+   - "eleve"   : très spéculatif, dépend de nombreuses variables inconnues
+
+5. Exposer les limites du raisonnement dans la section "uncertainties".
+
+STRUCTURE OBLIGATOIRE à respecter dans l'ordre :
+  1. Reformulation de l'hypothèse de départ
+  2. Chaîne causale (logique mais non déterministe, 3 à 5 étapes)
+  3. Conséquences possibles (3 à 6, avec niveau d'incertitude)
+  4. Incertitudes et limites du raisonnement (minimum 3)
 
 Réponds UNIQUEMENT avec un objet JSON valide respectant cette structure exacte :
 
-{
-  "consequences": [
-    {
-      "type": "direct | indirect | systemique",
-      "description": "Description claire et académique de la conséquence",
-      "magnitude": "faible | modere | eleve | majeur",
-      "estimation_quantitative": "Chiffre ou estimation, ou 'N/A'",
-      "affected_entities": ["nom entité 1", "nom entité 2"]
-    }
-  ],
-  "timeline_modified": [
-    {
-      "year": "Année ou période (ex: 1350)",
-      "original_event": "Événement réel dans le graphe",
-      "modified_outcome": "Ce qui se passerait à la place",
-      "confidence": "eleve | modere | faible",
-      "impact": "positif | negatif | neutre"
-    }
-  ],
+{{
+  "hypothesis": "Reformulation académique claire de l'hypothèse de départ",
   "causal_chains": [
-    {
+    {{
       "step": 1,
-      "description": "Première conséquence directe de l'hypothèse"
-    },
-    {
-      "step": 2,
-      "description": "Conséquence découlant de l'étape précédente"
-    }
+      "description": "Il est probable que… / On peut supposer que… / Cela suggère que…"
+    }}
+  ],
+  "consequences": [
+    {{
+      "type": "direct | indirect | systemique",
+      "description": "Formulation hypothétique obligatoire : 'Il est probable que…', 'Cela pourrait…', etc.",
+      "nature": "hypothese",
+      "uncertainty": "faible | moyen | eleve",
+      "affected_entities": ["nom entité 1", "nom entité 2"]
+    }}
   ],
   "impacted_entities": [
-    {
+    {{
       "name": "Nom exact de l'entité dans le graphe",
       "impact_type": "supprime | modifie | emergerait",
-      "description": "Comment cette entité est affectée"
-    }
+      "description": "Explication conditionnelle (ex: 'Il est possible que cette entité…')"
+    }}
   ],
-  "reasoning": "Explication méthodologique complète du raisonnement adopté",
+  "reasoning": "Méthode : faits historiques de départ + logique causale appliquée + limites identifiées",
   "uncertainties": [
-    "Incertitude factuelle ou historiographique 1",
-    "Incertitude factuelle ou historiographique 2"
+    "Limite ou incertitude historiographique 1",
+    "Limite ou incertitude historiographique 2",
+    "Limite ou incertitude historiographique 3"
   ]
-}
+}}
 
-RÈGLES IMPORTANTES :
-- Retourne UNIQUEMENT du JSON valide, aucun texte autour
-- Respecte exactement les noms de champs
-- Les conséquences doivent être ancrées dans le graphe fourni
-- Prends en compte les effets domino et les conséquences de second ordre
-- Sois quantitatif là où l'histoire le permet
-- Rédige en français
+RÈGLES FINALES :
+- Retourne UNIQUEMENT du JSON valide, zéro texte autour
+- 3 à 6 conséquences, pas plus
+- Jamais de chiffres inventés
+- Le champ "nature" vaut toujours "hypothese"
+- {lang_instruction}
 """
 
-USER_WHATIF_TEMPLATE = """Graphe de connaissances :
+
+def get_system_whatif(language: str = "fr") -> str:
+    lang_instruction = _LANG_INSTRUCTIONS.get(language, _LANG_INSTRUCTIONS["fr"])
+    return _SYSTEM_WHATIF_BASE.replace("{lang_instruction}", lang_instruction)
+
+
+SYSTEM_WHATIF = get_system_whatif("fr")
+
+USER_WHATIF_TEMPLATE = """Graphe de connaissances (faits extraits du texte source) :
 {graph_context}
 
 Hypothèse contrefactuelle : {hypothesis}
 
-Analyse ce scénario et génère une évaluation détaillée de ses impacts historiques potentiels.
+Analyse ce scénario en respectant strictement les règles épistémiques :
+distingue les faits historiques établis des hypothèses spéculatives,
+n'invente aucun chiffre, et signale les incertitudes de façon explicite.
+Réponds dans la langue indiquée dans les règles finales ci-dessus.
 """

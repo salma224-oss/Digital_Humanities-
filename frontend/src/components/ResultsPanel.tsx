@@ -84,6 +84,38 @@ function EntityForm({
   )
 }
 
+// ── Types de relations génériques (sans valeur sémantique précise) ───────────
+
+const GENERIC_RELATION_TYPES = new Set([
+  'associé_à', 'associé', 'lié_à', 'liée', 'affilié_à', 'affiliated_with',
+  'co_occurrence', 'cooccurrence', 'connected_to', 'related_to',
+])
+
+const RELATION_TYPE_COLORS: Record<string, string> = {
+  combat:       '#ef4444',
+  attaque:      '#dc2626',
+  dirige:       '#f97316',
+  règne_sur:    '#ea580c',
+  fonde:        '#f59e0b',
+  épouse:       '#ec4899',
+  né_à:         '#22c55e',
+  mort_à:       '#6b7280',
+  succède_à:    '#8b5cf6',
+  participe_à:  '#06b6d4',
+  situé_à:      '#10b981',
+  appartient_à: '#a855f7',
+  allie_à:      '#3b82f6',
+  signe:        '#14b8a6',
+  défait:       '#f43f5e',
+  capture:      '#b45309',
+  libère:       '#16a34a',
+  représente:   '#6366f1',
+}
+
+function relColor(type: string): string {
+  return RELATION_TYPE_COLORS[type] ?? (GENERIC_RELATION_TYPES.has(type) ? '#475569' : '#64748b')
+}
+
 // ── Types de relations suggérés ──────────────────────────────────────────────
 
 const RELATION_SUGGESTIONS = [
@@ -194,6 +226,7 @@ export default function ResultsPanel({
   const [showAddForm, setShowAddForm]     = useState(false)
   const [editingRelId, setEditingRelId]   = useState<string | null>(null)
   const [showAddRelForm, setShowAddRelForm] = useState(false)
+  const [showGenericRel, setShowGenericRel] = useState(false)
 
   const entityCounts = useMemo(() => {
     const counts: Record<string, number> = {}
@@ -587,12 +620,30 @@ export default function ResultsPanel({
             />
           )}
 
-          {/* Liste des relations */}
-          <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
-            {relations.map((rel) => {
+          {/* Liste des relations — groupées par type, génériques masquées par défaut */}
+          {(() => {
+            const meaningful = relations.filter(r => !GENERIC_RELATION_TYPES.has(r.type))
+            const generic    = relations.filter(r => GENERIC_RELATION_TYPES.has(r.type))
+            const displayed  = showGenericRel ? relations : meaningful
+
+            // Groupement par type de relation
+            const byType = new Map<string, typeof relations>()
+            displayed.forEach(r => {
+              const t = r.type || 'inconnu'
+              if (!byType.has(t)) byType.set(t, [])
+              byType.get(t)!.push(r)
+            })
+            // Tri : manuelles > spécifiques > génériques, puis par count décroissant
+            const groups = [...byType.entries()].sort((a, b) => {
+              const aG = GENERIC_RELATION_TYPES.has(a[0]) ? 1 : 0
+              const bG = GENERIC_RELATION_TYPES.has(b[0]) ? 1 : 0
+              if (aG !== bG) return aG - bG
+              return b[1].length - a[1].length
+            })
+
+            const RelCard = ({ rel }: { rel: (typeof relations)[0] }) => {
               const srcName = rel.sourceName || (rel.sourceId ? entityNameMap[rel.sourceId] : '') || rel.sourceId || '?'
               const tgtName = rel.targetName || (rel.targetId ? entityNameMap[rel.targetId] : '') || rel.targetId || '?'
-
               if (editingRelId === rel.id) {
                 return (
                   <RelationForm
@@ -605,7 +656,6 @@ export default function ResultsPanel({
                   />
                 )
               }
-
               return (
                 <div
                   key={rel.id}
@@ -613,34 +663,24 @@ export default function ResultsPanel({
                     hover:border-white/15 hover:bg-slate-800/40 transition"
                 >
                   <span className="text-slate-200 font-medium truncate flex-1">{srcName}</span>
-                  <span className="text-[10px] text-slate-500 bg-slate-700/80 px-2 py-0.5 rounded-full whitespace-nowrap flex-shrink-0">
+                  <span className="text-[10px] px-2 py-0.5 rounded-full whitespace-nowrap flex-shrink-0 font-semibold"
+                    style={{ color: relColor(rel.type), background: relColor(rel.type) + '22' }}>
                     {rel.type}
                   </span>
                   <span className="text-slate-200 font-medium truncate flex-1 text-right">{tgtName}</span>
-
                   {rel.isManual && (
-                    <span className="text-[9px] text-amber-400/70 border border-amber-400/20 px-1 py-0.5 rounded flex-shrink-0">
-                      M
-                    </span>
+                    <span className="text-[9px] text-amber-400/70 border border-amber-400/20 px-1 py-0.5 rounded flex-shrink-0">M</span>
                   )}
-
-                  {/* Boutons édition/suppression */}
                   <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
-                    <button
-                      onClick={() => { setEditingRelId(rel.id); setShowAddRelForm(false) }}
-                      title="Corriger cette relation"
-                      className="p-1 rounded text-slate-500 hover:text-cyan-400 hover:bg-cyan-500/10 transition"
-                    >
+                    <button onClick={() => { setEditingRelId(rel.id); setShowAddRelForm(false) }}
+                      title="Corriger" className="p-1 rounded text-slate-500 hover:text-cyan-400 hover:bg-cyan-500/10 transition">
                       <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
                           d="M15.232 5.232l3.536 3.536M9 13l6.536-6.536a2 2 0 012.828 0l.172.172a2 2 0 010 2.828L12 16H9v-3z" />
                       </svg>
                     </button>
-                    <button
-                      onClick={() => handleRelDelete(rel.id)}
-                      title="Supprimer cette relation"
-                      className="p-1 rounded text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition"
-                    >
+                    <button onClick={() => handleRelDelete(rel.id)}
+                      title="Supprimer" className="p-1 rounded text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition">
                       <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
                           d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M9 7V4h6v3M3 7h18" />
@@ -649,8 +689,58 @@ export default function ResultsPanel({
                   </div>
                 </div>
               )
-            })}
-          </div>
+            }
+
+            return (
+              <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+                {meaningful.length === 0 && !showGenericRel && (
+                  <p className="text-[11px] text-slate-500 italic text-center py-2">
+                    Aucune relation sémantique précise détectée — seules des co-occurrences génériques sont disponibles.
+                  </p>
+                )}
+                {groups.map(([type, rels]) => {
+                  const color = relColor(type)
+                  const isGeneric = GENERIC_RELATION_TYPES.has(type)
+                  return (
+                    <div key={type}>
+                      <div className="flex items-center gap-2 mb-1.5">
+                        <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full"
+                          style={{ color, background: color + '22' }}>
+                          {type}
+                        </span>
+                        <span className="text-[10px] text-slate-600">{rels.length} relation{rels.length > 1 ? 's' : ''}</span>
+                        {isGeneric && (
+                          <span className="text-[9px] text-slate-700 italic">générique</span>
+                        )}
+                      </div>
+                      <div className="space-y-1">
+                        {rels.slice(0, 4).map(rel => <RelCard key={rel.id} rel={rel} />)}
+                        {rels.length > 4 && (
+                          <p className="text-[10px] text-slate-600 pl-3">
+                            +{rels.length - 4} autres {type}…
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+                {generic.length > 0 && !showGenericRel && (
+                  <button onClick={() => setShowGenericRel(true)}
+                    className="w-full py-1.5 text-[11px] text-slate-500 hover:text-slate-300 border border-dashed
+                      border-white/8 hover:border-white/20 rounded-lg transition">
+                    Voir aussi {generic.length} relation{generic.length > 1 ? 's' : ''} génériques (co-occurrence)
+                  </button>
+                )}
+                {showGenericRel && generic.length > 0 && (
+                  <button onClick={() => setShowGenericRel(false)}
+                    className="w-full py-1.5 text-[11px] text-slate-500 hover:text-slate-300 border border-dashed
+                      border-white/8 hover:border-white/20 rounded-lg transition">
+                    Masquer les relations génériques
+                  </button>
+                )}
+              </div>
+            )
+          })()}
         </div>
       )}
 

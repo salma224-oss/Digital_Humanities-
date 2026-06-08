@@ -42,7 +42,9 @@ async def run_propagation(request: PropagationRequest) -> Dict[str, Any]:
         # ── Priority 1 : entities sent directly from the frontend ────────────
         if request.entities_payload:
             for ep in request.entities_payload:
-                entities.append(Entity(
+                lat = ep.get("latitude") or ep.get("lat")
+                lon = ep.get("longitude") or ep.get("lon")
+                e = Entity(
                     id=str(ep.get("id", "")),
                     name=str(ep.get("name", "")),
                     type=str(ep.get("type", "LOC")),
@@ -50,7 +52,24 @@ async def run_propagation(request: PropagationRequest) -> Dict[str, Any]:
                     start_pos=int(ep.get("startPos", ep.get("start_pos", 0))),
                     end_pos=int(ep.get("endPos", ep.get("end_pos", 0))),
                     context=str(ep.get("context", "")),
-                ))
+                )
+                if lat is not None: e.latitude  = float(lat)
+                if lon is not None: e.longitude = float(lon)
+                entities.append(e)
+
+        # ── Relations envoyées par le frontend (relationsPayload) ────────────
+        if request.relations_payload:
+            for rp in request.relations_payload:
+                try:
+                    relations.append(Relation(
+                        id=str(rp.get("id", f"r_{len(relations)}")),
+                        source_name=str(rp.get("sourceName", rp.get("source_name", ""))),
+                        target_name=str(rp.get("targetName", rp.get("target_name", ""))),
+                        relation_type=str(rp.get("type", rp.get("relation_type", "connected_to"))),
+                        confidence=float(rp.get("confidence", 0.75)),
+                    ))
+                except Exception:
+                    pass
 
         # ── Priority 2 : graph service (in-memory or Neo4j) ─────────────────
         if not entities:
@@ -91,10 +110,17 @@ async def run_propagation(request: PropagationRequest) -> Dict[str, Any]:
         engine.config.gamma     = gamma
         engine.config.max_steps = int(iterations)
 
+        # Résoudre les sources multiples ou la source unique (legacy)
+        source_ids: list[str] = []
+        if request.source_entity_ids:
+            source_ids = request.source_entity_ids
+        elif request.source_entity_id:
+            source_ids = [request.source_entity_id]
+
         result = await engine.simulate(
             entities=entities,
             relations=relations,
-            source_entity_id=request.source_entity_id,
+            source_entity_ids=source_ids if source_ids else None,
             beta=beta,
             gamma=gamma,
         )

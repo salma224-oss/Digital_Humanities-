@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="800" height="100" viewBox="0 0 800 100">
   <rect width="800" height="100" fill="#0f172a" rx="8"/>
-  <text x="400" y="28" text-anchor="middle" fill="#22c55e" font-size="14" font-family="system-ui" font-weight="600">Phase 5  Tests · Perf · Rapport · Soutenance (Mois 6)</text>
-  <text x="400" y="65" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="system-ui">pytest · playtests profs · benchmark · vidéo démo</text>
+  <text x="400" y="28" text-anchor="middle" fill="#22c55e" font-size="14" font-family="system-ui" font-weight="600">Phase 5  Tests ï¿½ Perf ï¿½ Rapport ï¿½ Soutenance (Mois 6)</text>
+  <text x="400" y="65" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="system-ui">pytest ï¿½ playtests profs ï¿½ benchmark ï¿½ vidï¿½o dï¿½mo</text>
 </svg>

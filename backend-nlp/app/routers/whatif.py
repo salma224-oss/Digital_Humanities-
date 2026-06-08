@@ -48,7 +48,8 @@ async def whatif_simulation(request: WhatIfRequest) -> WhatIfResponse:
         result = await llm_service.whatif_analysis(
             hypothesis=request.hypothesis,
             graph_context=graph_context,
-            parameters=request.parameters
+            parameters=request.parameters,
+            language=request.language,
         )
 
         processing_time = time.time() - start_time

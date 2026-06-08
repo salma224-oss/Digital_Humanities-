@@ -242,16 +242,27 @@ export const api = {
   },
 
   propagate: async (data: {
-    sessionId: string
-    entityId: string
-    entities?: unknown[]
-    parameters?: Record<string, unknown>
+    sessionId:        string
+    entityId?:        string
+    sourceEntityIds?: string[]
+    entities?:        unknown[]
+    relations?:       unknown[]
+    beta?:            number
+    gamma?:           number
+    model?:           string
+    iterations?:      number
+    parameters?:      Record<string, unknown>
   }) => {
     const response = await nlpApi.post('/propagate', {
-      sessionId: data.sessionId,
-      entityId: data.entityId,
-      entitiesPayload: data.entities ?? [],
-      parameters: data.parameters,
+      sessionId:        data.sessionId,
+      entityId:         data.entityId ?? data.sourceEntityIds?.[0] ?? '',
+      sourceEntityIds:  data.sourceEntityIds,
+      entitiesPayload:  data.entities  ?? [],
+      relationsPayload: data.relations ?? [],
+      beta:             data.beta       ?? 0.3,
+      gamma:            data.gamma      ?? 0.1,
+      iterations:       data.iterations ?? 50,
+      parameters: { ...data.parameters, model: data.model ?? 'sir' },
     })
 
     return normalizePropagationResult(response.data)
@@ -535,7 +546,7 @@ function normalizeWhatIfResult(payload: UnknownRecord): WhatIfResult & UnknownRe
   }
 }
 
-function normalizePropagationResult(payload: UnknownRecord): PropagationResult {
+function normalizePropagationResult(payload: UnknownRecord): PropagationResult & Record<string, unknown> {
   const frames = Array.isArray(payload.animation_frames) ? payload.animation_frames : []
   const infectedIds = new Set<string>()
 
@@ -549,7 +560,11 @@ function normalizePropagationResult(payload: UnknownRecord): PropagationResult {
   })
 
   return {
+    ...payload,
     config: (payload.config || {}) as Record<string, unknown>,
+    graph:            payload.graph            ?? { nodes: [], edges: [] },
+    infection_chains: payload.infection_chains ?? [],
+    animation_frames: frames,
     steps: Array.isArray(payload.steps)
       ? payload.steps.map((step) => ({
           step: Number((step as UnknownRecord).step ?? 0),

@@ -125,27 +125,32 @@ router.post('/extract', upload.single('file'), async (req, res) => {
   }
 
   try {
-    const formData = new FormData();
-    const blob = new Blob([req.file.buffer], { type: req.file.mimetype });
-    formData.append('file', blob, req.file.originalname);
-
-    const response = await fetch(`${NLP_API_URL}/api/v1/extract`, {
-      method: 'POST',
-      body: formData,
-      signal: AbortSignal.timeout(60000),
+    // Utiliser form-data (npm) au lieu du FormData natif de Node.js
+    // Le FormData natif envoie un Blob sans Content-Type correct → FastAPI refuse
+    const { default: FormDataNode } = await import('form-data');
+    const formData = new FormDataNode();
+    formData.append('file', req.file.buffer, {
+      filename:    req.file.originalname,
+      contentType: req.file.mimetype,
+      knownLength: req.file.size,
     });
 
-    const data = await response.json();
-    if (!response.ok) {
-      return res.status(response.status).json(data);
-    }
-    return res.json(data);
+    const response = await axios.post(`${NLP_API_URL}/api/v1/extract`, formData, {
+      headers: formData.getHeaders(),
+      timeout: 60000,
+      maxBodyLength: Infinity,
+      maxContentLength: Infinity,
+    });
+
+    return res.json(response.data);
   } catch (error) {
     console.error('[Analysis Proxy] /extract error:', error.message);
     if (error.code === 'ECONNREFUSED' || error.code === 'ENOTFOUND') {
       return res.status(503).json({ success: false, message: 'Le service NLP est indisponible.' });
     }
-    return res.status(500).json({ success: false, message: 'Erreur lors de l\'extraction du fichier.' });
+    const status = error.response?.status || 500;
+    const data   = error.response?.data   || { success: false, message: 'Erreur lors de l\'extraction.' };
+    return res.status(status).json(data);
   }
 });
 

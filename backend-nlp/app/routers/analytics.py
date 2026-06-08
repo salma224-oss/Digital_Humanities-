@@ -357,6 +357,8 @@ async def explain_entity(session_id: str, request: Dict[str, Any]) -> Dict[str, 
                             "type": ent.get("type", "?"),
                         })
 
+        from app.services.llm_service import _detect_language
+        lang = request.get("language") or _detect_language(original_text)
         llm_service = get_llm_service()
         explanation = await llm_service.explain_entity(
             entity_name=entity_name,
@@ -365,6 +367,7 @@ async def explain_entity(session_id: str, request: Dict[str, Any]) -> Dict[str, 
             original_text=original_text,
             related_entities=related_entities,
             entity_relations=entity_relations,
+            language=lang,
         )
 
         if not explanation:
@@ -394,11 +397,14 @@ async def summarize_text(session_id: str, request: Dict[str, Any]) -> Dict[str, 
         if not original_text:
             return {"success": False, "summary": "Aucun texte source fourni."}
 
+        from app.services.llm_service import _detect_language
+        lang = request.get("language") or _detect_language(original_text)
         llm_service = get_llm_service()
         summary = await llm_service.generate_text_summary(
             original_text=original_text,
             entities=entities,
             relations=relations,
+            language=lang,
         )
 
         if not summary:
@@ -411,15 +417,40 @@ async def summarize_text(session_id: str, request: Dict[str, Any]) -> Dict[str, 
         return {"success": False, "summary": f"Erreur : {str(e)}"}
 
 
-def _storypin_fallback(name: str, entity_type: str) -> str:
-    fallbacks = {
-        "PER": f"Je suis {name}. L'histoire m'a forgé dans le feu des événements. Ce moment changera tout ce qui viendra après.",
-        "LOC": f"Je suis {name}. Des générations entières m'ont traversé, laissant leurs traces dans mes pierres et ma mémoire.",
-        "ORG": f"Nous sommes {name}. Notre force réside dans notre unité face aux tempêtes de l'histoire.",
-        "EVT": f"Cet événement — {name} — éclate comme un coup de tonnerre. Rien ne sera plus jamais comme avant.",
-        "DATE": f"En cette époque, l'histoire s'écrit sous mes yeux. Chaque jour apporte son lot de bouleversements.",
+def _storypin_fallback(name: str, entity_type: str, language: str = "fr") -> str:
+    fallbacks_by_lang = {
+        "fr": {
+            "PER": f"Je suis {name}. L'histoire m'a forgé dans le feu des événements. Ce moment changera tout ce qui viendra après.",
+            "LOC": f"Je suis {name}. Des générations entières m'ont traversé, laissant leurs traces dans mes pierres et ma mémoire.",
+            "ORG": f"Nous sommes {name}. Notre force réside dans notre unité face aux tempêtes de l'histoire.",
+            "EVT": f"Cet événement — {name} — éclate comme un coup de tonnerre. Rien ne sera plus jamais comme avant.",
+            "DATE": f"En cette époque, l'histoire s'écrit sous mes yeux. Chaque jour apporte son lot de bouleversements.",
+        },
+        "en": {
+            "PER": f"I am {name}. History forged me in the fire of great events. This moment will change everything that comes after.",
+            "LOC": f"I am {name}. Countless generations have passed through me, leaving their mark on my stones and memory.",
+            "ORG": f"We are {name}. Our strength lies in our unity against the storms of history.",
+            "EVT": f"This event — {name} — strikes like a thunderclap. Nothing will ever be the same again.",
+            "DATE": f"In this era, history writes itself before my eyes. Each day brings its share of upheaval.",
+        },
+        "ar": {
+            "PER": f"أنا {name}. صنعتني التاريخ في نار الأحداث العظيمة. هذه اللحظة ستغير كل ما يأتي بعدها.",
+            "LOC": f"أنا {name}. أجيال لا تُحصى مرّت عبري، تاركةً آثارها في حجارتي وذاكرتي.",
+            "ORG": f"نحن {name}. قوتنا تكمن في وحدتنا في مواجهة عواصف التاريخ.",
+            "EVT": f"هذا الحدث — {name} — يضرب كالصاعقة. لن يكون شيء كما كان من قبل.",
+            "DATE": f"في هذا العصر، يكتب التاريخ نفسه أمام عيني. كل يوم يجلب تقلباته.",
+        },
+        "es": {
+            "PER": f"Soy {name}. La historia me forjó en el fuego de los grandes eventos. Este momento cambiará todo lo que vendrá después.",
+            "LOC": f"Soy {name}. Incontables generaciones han pasado a través de mí, dejando su huella en mis piedras y mi memoria.",
+            "ORG": f"Somos {name}. Nuestra fuerza reside en nuestra unidad frente a las tormentas de la historia.",
+            "EVT": f"Este evento — {name} — estalla como un trueno. Nada volverá a ser como antes.",
+            "DATE": f"En esta época, la historia se escribe ante mis ojos. Cada día trae sus propias convulsiones.",
+        },
     }
-    return fallbacks.get(entity_type, f"Je suis {name}. Mon rôle dans ces événements est fondamental pour comprendre cette époque.")
+    fallbacks = fallbacks_by_lang.get(language, fallbacks_by_lang["fr"])
+    default = fallbacks_by_lang["fr"]
+    return fallbacks.get(entity_type, default.get(entity_type, f"Je suis {name}. Mon rôle dans ces événements est fondamental pour comprendre cette époque."))
 
 
 @router.post("/analytics/{session_id}/storypin")
@@ -434,16 +465,19 @@ async def generate_storypin(session_id: str, request: Dict[str, Any]) -> Dict[st
 
         logger.info(f"StoryPin: '{entity_name}' ({entity_type})")
 
+        from app.services.llm_service import _detect_language
+        lang = request.get("language") or _detect_language(original_text)
         llm_service = get_llm_service()
         narrative = await llm_service.generate_storypin_narrative(
             entity_name=entity_name,
             entity_type=entity_type,
             entity_context=entity_context,
             original_text=original_text,
+            language=lang,
         )
 
         if not narrative:
-            narrative = _storypin_fallback(entity_name, entity_type)
+            narrative = _storypin_fallback(entity_name, entity_type, lang)
 
         return {
             "success": True,

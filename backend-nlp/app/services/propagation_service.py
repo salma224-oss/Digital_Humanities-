@@ -1,15 +1,17 @@
 """
-Propagation Engine - SIR Model on Knowledge Graph
-Phase 3: Epidemic/Influence spreading simulation on the knowledge graph
+Propagation Engine — SIR multi-nœuds sur Knowledge Graph historique
 
-Simulates how an entity or concept spreads through the knowledge graph
-using a discrete SIR (Susceptible-Infected-Recovered) model.
+Modèle SIR discret avec :
+  • Sources multiples (multi-seed)
+  • Beta pondéré par la confiance de la relation (diffusion réaliste)
+  • Suivi de la chaîne d'infection (qui a infecté qui, à quelle étape)
+  • Structure du graphe renvoyée pour la visualisation D3 côté frontend
 """
 
 import numpy as np
 import networkx as nx
-from typing import Dict, Any, List, Optional, Tuple
-from dataclasses import dataclass
+from typing import Dict, Any, List, Optional
+from dataclasses import dataclass, field
 import logging
 
 from app.models.schemas import Entity, Relation
@@ -18,258 +20,297 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass
-class SIRState:
-    """State of the SIR model at a given time step."""
-    step: int
-    susceptible: int
-    infected: List[str]  # List of entity IDs
-    recovered: List[str]  # List of entity IDs
-    total_nodes: int
-
-
-@dataclass
 class SIRConfig:
-    """Configuration for SIR model."""
-    beta: float = 0.3  # Infection rate
-    gamma: float = 0.1  # Recovery rate
-    max_steps: int = 50
-    seed: int = 42
+    beta:      float = 0.30   # taux d'infection de base
+    gamma:     float = 0.10   # taux de rétablissement
+    max_steps: int   = 50
+    seed:      int   = 42
+
+
+# Facteur multiplicateur de beta selon le type de relation
+RELATION_BETA_BOOST: Dict[str, float] = {
+    # Relations à forte contagion
+    "participates_in": 1.4,
+    "participated_in": 1.4,
+    "combat":          1.3,
+    "fought_against":  1.3,
+    "located_in":      1.2,
+    "connected_to":    1.1,
+    # Relations à faible contagion
+    "succeeded_by":    0.8,
+    "descendant_of":   0.7,
+    "traded_with":     0.9,
+}
+
+# Facteur selon le type d'entité cible (certaines propagent plus)
+ENTITY_TYPE_SUSCEPTIBILITY: Dict[str, float] = {
+    "LOC": 1.2,   # les lieux sont très susceptibles (carrefours)
+    "PER": 1.0,
+    "ORG": 0.9,
+    "EVT": 1.1,
+    "DATE": 0.6,
+}
 
 
 class PropagationEngine:
-    """
-    SIR model propagation engine on the knowledge graph.
-    
-    Used to simulate how information, diseases, or influence
-    spread through the network of historical entities.
-    """
 
     def __init__(self, config: Optional[SIRConfig] = None):
         self.config = config or SIRConfig()
-        self._initialized = False
-
-    def initialize(self) -> None:
-        """Initialize the propagation engine."""
-        self._initialized = True
-        logger.info("Propagation engine initialized")
 
     async def simulate(
         self,
-        entities: List[Entity],
-        relations: List[Relation],
-        source_entity_id: Optional[str] = None,
-        beta: Optional[float] = None,
-        gamma: Optional[float] = None
+        entities:           List[Entity],
+        relations:          List[Relation],
+        source_entity_ids:  Optional[List[str]] = None,
+        beta:               Optional[float] = None,
+        gamma:              Optional[float] = None,
     ) -> Dict[str, Any]:
         """
-        Run SIR simulation on the entity graph.
-        
-        Args:
-            entities: List of entities (nodes)
-            relations: List of relations (edges)
-            source_entity_id: Starting node for infection
-            beta: Infection rate (overrides config)
-            gamma: Recovery rate (overrides config)
-            
-        Returns:
-            Dict with simulation results and animation frames
+        Simulation SIR multi-nœuds sur le graphe de connaissance.
+
+        Returns
+        -------
+        dict avec :
+          graph            – nœuds + arêtes pour D3
+          steps            – courbe S/I/R par étape
+          animation_frames – état complet par étape (pour animer le graphe)
+          infection_chains – qui a infecté qui à quelle étape
+          final_state      – état final
+          statistics       – métriques agrégées
         """
-        if not self._initialized:
-            self.initialize()
+        beta  = beta  if beta  is not None else self.config.beta
+        gamma = gamma if gamma is not None else self.config.gamma
 
-        beta = beta or self.config.beta
-        gamma = gamma or self.config.gamma
-
-        logger.info(f"Running SIR simulation: beta={beta}, gamma={gamma}")
-
-        # Build NetworkX graph
-        G = self._build_graph(entities, relations)
+        G, entity_meta = self._build_weighted_graph(entities, relations)
 
         if len(G.nodes) == 0:
-            return {
-                "error": "No entities to simulate",
-                "steps": []
-            }
+            return {"error": "Aucune entité à simuler.", "steps": [], "graph": {"nodes": [], "edges": []}}
 
-        # Initialize states
-        initial_infected = [source_entity_id] if source_entity_id else [list(G.nodes)[0]]
-        susceptible = set(G.nodes) - set(initial_infected)
-        infected = set(initial_infected)
-        recovered = set()
+        # ── Initialisation multi-seed ─────────────────────────────────────────
+        seeds: List[str] = []
+        if source_entity_ids:
+            seeds = [eid for eid in source_entity_ids if eid in G.nodes]
+        if not seeds:
+            # Fallback : nœud le plus connecté
+            seeds = [max(G.nodes, key=lambda n: G.degree(n))]
 
-        history: List[SIRState] = []
-        animation_frames: List[Dict[str, Any]] = []
+        susceptible: set = set(G.nodes) - set(seeds)
+        infected:    set = set(seeds)
+        recovered:   set = set()
 
-        # Run simulation
-        for step in range(self.config.max_steps):
-            # Record state
-            state = SIRState(
-                step=step,
-                susceptible=len(susceptible),
-                infected=list(infected),
-                recovered=list(recovered),
-                total_nodes=len(G.nodes)
-            )
-            history.append(state)
+        np.random.seed(self.config.seed)
 
-            # Create animation frame
-            frame = {
-                "step": step,
+        steps:            List[Dict] = []
+        animation_frames: List[Dict] = []
+        infection_chains: List[Dict] = []
+
+        for step_num in range(self.config.max_steps):
+            # Enregistrer l'état courant
+            steps.append({
+                "step":        step_num,
+                "susceptible": len(susceptible),
+                "infected":    len(infected),
+                "recovered":   len(recovered),
+            })
+            animation_frames.append({
+                "step": step_num,
                 "entities": {
                     "susceptible": list(susceptible),
-                    "infected": list(infected),
-                    "recovered": list(recovered)
-                }
-            }
-            animation_frames.append(frame)
+                    "infected":    list(infected),
+                    "recovered":   list(recovered),
+                },
+            })
 
-            # Check termination
-            if len(infected) == 0:
+            if not infected:
                 break
 
-            # New infections and recoveries
-            new_infected = set()
-            new_recovered = set()
+            new_infected:  set = set()
+            new_recovered: set = set()
 
-            for node in infected:
-                # Get neighbors
-                neighbors = list(G.neighbors(node))
+            for node in list(infected):
+                # Propagation vers les voisins susceptibles
+                for neighbor in G.neighbors(node):
+                    if neighbor not in susceptible:
+                        continue
 
-                for neighbor in neighbors:
-                    if neighbor in susceptible:
-                        # Infection probability
-                        if np.random.random() < beta:
-                            new_infected.add(neighbor)
+                    # Beta pondéré par : confiance de l'arête + type de relation + type entité cible
+                    edge_data       = G.get_edge_data(node, neighbor) or {}
+                    edge_weight     = float(edge_data.get("weight", 0.5))
+                    rel_type        = str(edge_data.get("relation_type", ""))
+                    rel_boost       = RELATION_BETA_BOOST.get(rel_type, 1.0)
+                    target_type     = entity_meta.get(neighbor, {}).get("type", "LOC")
+                    susceptibility  = ENTITY_TYPE_SUSCEPTIBILITY.get(target_type, 1.0)
 
-                # Recovery probability
+                    effective_beta = min(0.95, beta * rel_boost * susceptibility * (0.6 + 0.4 * edge_weight))
+
+                    if np.random.random() < effective_beta:
+                        new_infected.add(neighbor)
+                        infection_chains.append({
+                            "step":      step_num,
+                            "from_id":   node,
+                            "to_id":     neighbor,
+                            "from_name": entity_meta.get(node,     {}).get("name", node),
+                            "to_name":   entity_meta.get(neighbor, {}).get("name", neighbor),
+                        })
+
+                # Rétablissement
                 if np.random.random() < gamma:
                     new_recovered.add(node)
 
-            # Update states
             susceptible -= new_infected
-            infected = infected - new_recovered | new_infected
-            recovered |= new_recovered
+            infected     = (infected - new_recovered) | new_infected
+            recovered   |= new_recovered
 
-        # Compute statistics
-        stats = self._compute_statistics(history, len(G.nodes))
+        # Dernier frame
+        animation_frames.append({
+            "step": len(animation_frames),
+            "entities": {
+                "susceptible": list(susceptible),
+                "infected":    list(infected),
+                "recovered":   list(recovered),
+            },
+        })
 
-        logger.info(f"SIR simulation complete: {len(history)} steps")
+        # ── Structure du graphe pour D3 ───────────────────────────────────────
+        nodes_d3 = [
+            {
+                "id":        nid,
+                "name":      entity_meta.get(nid, {}).get("name",      nid),
+                "type":      entity_meta.get(nid, {}).get("type",      "LOC"),
+                "degree":    G.degree(nid),
+                "latitude":  entity_meta.get(nid, {}).get("latitude"),
+                "longitude": entity_meta.get(nid, {}).get("longitude"),
+            }
+            for nid in G.nodes
+        ]
+        edges_d3 = [
+            {
+                "source":        u,
+                "target":        v,
+                "weight":        float(d.get("weight", 0.5)),
+                "relation_type": str(d.get("relation_type", "")),
+            }
+            for u, v, d in G.edges(data=True)
+        ]
+
+        stats = self._compute_statistics(steps, len(G.nodes), infection_chains)
+        logger.info(
+            "SIR terminé : %d étapes, %d infectés au pic, %d chaînes",
+            len(steps), stats.get("peak_infected", 0), len(infection_chains),
+        )
 
         return {
             "config": {
-                "beta": beta,
-                "gamma": gamma,
-                "initial_infected": initial_infected,
-                "total_nodes": len(G.nodes)
+                "beta":                  beta,
+                "gamma":                 gamma,
+                "initial_infected_ids":  seeds,
+                "total_nodes":           len(G.nodes),
             },
-            "steps": [
-                {
-                    "step": s.step,
-                    "susceptible": s.susceptible,
-                    "infected": len(s.infected),
-                    "recovered": len(s.recovered)
-                }
-                for s in history
-            ],
-            "animation_frames": animation_frames,
+            "graph":             {"nodes": nodes_d3, "edges": edges_d3},
+            "steps":             steps,
+            "animation_frames":  animation_frames,
+            "infection_chains":  infection_chains,
             "final_state": {
                 "susceptible": len(susceptible),
-                "infected": len(infected),
-                "recovered": len(recovered)
+                "infected":    len(infected),
+                "recovered":   len(recovered),
             },
-            "statistics": stats
+            "statistics":        stats,
         }
 
-    def _build_graph(
+    # ── Construction du graphe ────────────────────────────────────────────────
+
+    def _build_weighted_graph(
         self,
-        entities: List[Entity],
-        relations: List[Relation]
-    ) -> nx.Graph:
-        """Build a NetworkX graph from entities and relations."""
+        entities:  List[Entity],
+        relations: List[Relation],
+    ) -> tuple[nx.Graph, Dict[str, Dict]]:
         G = nx.Graph()
+        entity_meta: Dict[str, Dict] = {}
 
-        # Add nodes
-        for entity in entities:
-            G.add_node(entity.id, label=entity.name, type=entity.type)
+        for e in entities:
+            G.add_node(e.id, label=e.name, type=e.type)
+            entity_meta[e.id] = {
+                "name":      e.name,
+                "type":      e.type,
+                "latitude":  getattr(e, "latitude",  None),
+                "longitude": getattr(e, "longitude", None),
+            }
 
-        # Add edges
-        entity_map = {e.name.lower(): e.id for e in entities}
-        
-        for relation in relations:
-            # Find source and target by name
-            source_id = self._find_entity_id(relation.source_name, entity_map, entities)
-            target_id = self._find_entity_id(relation.target_name, entity_map, entities)
+        name_to_id = {e.name.lower(): e.id for e in entities}
+        # Aussi indexer sans accents pour tolérance
+        norm_map = {
+            self._norm(e.name): e.id for e in entities
+        }
 
-            if source_id and target_id and source_id != target_id:
-                # Use weight based on confidence
+        for rel in relations:
+            src = self._resolve_id(rel.source_name, name_to_id, norm_map, entities)
+            tgt = self._resolve_id(rel.target_name, name_to_id, norm_map, entities)
+            if src and tgt and src != tgt:
                 G.add_edge(
-                    source_id, 
-                    target_id, 
-                    weight=relation.confidence,
-                    relation_type=relation.relation_type
+                    src, tgt,
+                    weight=float(rel.confidence),
+                    relation_type=getattr(rel, "relation_type", ""),
                 )
 
-        return G
+        return G, entity_meta
 
-    def _find_entity_id(
-        self,
-        name: str,
-        entity_map: Dict[str, str],
-        entities: List[Entity]
-    ) -> Optional[str]:
-        """Find entity ID by name."""
-        name_lower = name.lower()
-        
-        if name_lower in entity_map:
-            return entity_map[name_lower]
-
-        # Try partial match
-        for key, entity_id in entity_map.items():
-            if name_lower in key or key in name_lower:
-                return entity_id
-
+    def _resolve_id(self, name: str, name_map: dict, norm_map: dict, entities: List[Entity]) -> Optional[str]:
+        if not name:
+            return None
+        key = name.lower()
+        if key in name_map:
+            return name_map[key]
+        nk = self._norm(name)
+        if nk in norm_map:
+            return norm_map[nk]
+        # Correspondance partielle
+        for k, eid in name_map.items():
+            if key in k or k in key:
+                return eid
         return None
+
+    @staticmethod
+    def _norm(s: str) -> str:
+        import unicodedata
+        return unicodedata.normalize("NFD", s.lower()).encode("ascii", "ignore").decode().strip()
+
+    # ── Statistiques ──────────────────────────────────────────────────────────
 
     def _compute_statistics(
         self,
-        history: List[SIRState],
-        total_nodes: int
+        steps:            List[Dict],
+        total_nodes:      int,
+        infection_chains: List[Dict],
     ) -> Dict[str, Any]:
-        """Compute statistics from simulation history."""
-        if not history:
+        if not steps:
             return {}
 
-        # Peak infection
-        peak_infected = max(history, key=lambda s: len(s.infected))
-        
-        # Final state
-        final = history[-1]
-
-        # Attack rate (total infected/recovered)
-        attack_rate = len(final.recovered) / total_nodes if total_nodes > 0 else 0
-
-        # Time to peak
-        time_to_peak = peak_infected.step
+        peak = max(steps, key=lambda s: s["infected"])
+        final = steps[-1]
+        attack_rate = round(final["recovered"] / total_nodes, 3) if total_nodes else 0
+        unique_infected = len({c["to_id"] for c in infection_chains})
 
         return {
-            "peak_infected": len(peak_infected.infected),
-            "peak_step": time_to_peak,
-            "final_susceptible": final.susceptible,
-            "final_infected": len(final.infected),
-            "final_recovered": len(final.recovered),
-            "attack_rate": round(attack_rate, 3),
-            "total_steps": len(history)
+            "peak_infected":     peak["infected"],
+            "peak_step":         peak["step"],
+            "final_susceptible": final["susceptible"],
+            "final_infected":    final["infected"],
+            "final_recovered":   final["recovered"],
+            "attack_rate":       attack_rate,
+            "total_steps":       len(steps),
+            "unique_infected":   unique_infected,
+            "total_transmissions": len(infection_chains),
         }
 
 
-# Singleton
-_propagation_engine: Optional[PropagationEngine] = None
+# ── Singleton ─────────────────────────────────────────────────────────────────
+
+_engine: Optional[PropagationEngine] = None
 
 
 def get_propagation_engine() -> PropagationEngine:
-    """Get the singleton propagation engine instance."""
-    global _propagation_engine
-    if _propagation_engine is None:
-        _propagation_engine = PropagationEngine()
-        _propagation_engine.initialize()
-    return _propagation_engine
+    global _engine
+    if _engine is None:
+        _engine = PropagationEngine()
+    return _engine

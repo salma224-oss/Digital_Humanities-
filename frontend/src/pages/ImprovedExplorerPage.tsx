@@ -48,11 +48,12 @@ import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
 
 
-type ExplorerTab = 'results' | 'map' | 'knowledge' | 'analytics' | 'summary' | 'whatif' | 'propagation'
+type ExplorerTab = 'results' | 'map' | 'frise' | 'knowledge' | 'analytics' | 'summary' | 'whatif' | 'propagation'
 
 const TAB_DESCRIPTIONS: Record<ExplorerTab, string> = {
   results:     'Vue structurée de ce que le texte nomme — chaque entité renvoie au passage source pour comprendre son rôle dans le document.',
   map:         'Où le récit se déroule : marqueurs rouges sur les lieux, lecture spatiale du document et frise pour voir l\'évolution dans le temps.',
+  frise:       'Frise chronologique narrative : événements ordonnés dans le temps, extraits et nettoyés du texte source.',
   knowledge:   'Knowledge Graph historique avancé : 14 types d\'entités, 13 relations canoniques, physics ForceAtlas2, détection de communautés géopolitiques et analyse d\'influence NetworkX.',
   analytics:   'Ce que les algorithmes révèlent sur votre document : acteurs centraux, dates atypiques, regroupements — traduits en phrases compréhensibles.',
   whatif:      'Explorer une hypothèse alternative (« Et si… ») pour tester la cohérence du récit et ses conséquences possibles.',
@@ -375,12 +376,19 @@ export default function ImprovedExplorerPage() {
       return
     }
 
+    // Parse token safely — JSON.parse peut planter si le localStorage est corrompu
+    let token = ''
+    try {
+      const raw = localStorage.getItem('temporal-atlas-auth')
+      if (raw) token = JSON.parse(raw)?.state?.token ?? ''
+    } catch { /* token reste vide — optionalAuth accepte les requêtes sans token */ }
+
     try {
       const response = await fetch(`/api/export/${type}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('temporal-atlas-auth') ? JSON.parse(localStorage.getItem('temporal-atlas-auth')!).state.token : ''}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           data: {
@@ -389,7 +397,7 @@ export default function ImprovedExplorerPage() {
             timeline: entities.filter(e => e.date).map(e => ({
               date: e.date,
               title: e.name,
-              description: `Entité ${e.type} détectée`,
+              description: `Entité ${e.type} — confiance ${Math.round((e.confidence ?? 0.8) * 100)}%`,
             })),
             graph: knowledgeGraph,
           },
@@ -398,13 +406,13 @@ export default function ImprovedExplorerPage() {
       })
 
       if (!response.ok) {
-        throw new Error('Export failed')
+        const err = await response.json().catch(() => ({}))
+        throw new Error(err.error ?? `HTTP ${response.status}`)
       }
 
       const blob = await response.blob()
-      const filename = `temporal-atlas-${type}.${format}`
-      downloadFile(blob, filename)
-      toast.success(`Export ${type} téléchargé`)
+      downloadFile(blob, `temporal-atlas-${type}.${format}`)
+      toast.success('Export téléchargé')
     } catch (error) {
       console.error('Export error:', error)
       toast.error('Erreur lors de l\'export')
@@ -437,6 +445,7 @@ export default function ImprovedExplorerPage() {
   const tabs = [
     { id: 'results',     label: 'Résultats' },
     { id: 'map',         label: 'Carte' },
+    { id: 'frise',       label: 'Frise' },
     { id: 'knowledge',   label: 'Knowledge Graph' },
     { id: 'analytics',   label: 'ML Analytics' },
     { id: 'whatif',      label: 'What If' },
@@ -759,28 +768,30 @@ export default function ImprovedExplorerPage() {
                   )}
                   {activeTab === 'map' && (
                     <Suspense fallback={<TabSkeleton />}>
-                      <div className="flex flex-col">
-                        <div style={{ height: 420 }}>
-                          <MapView
-                            entities={entities}
-                            relations={relations}
-                            sessionId={sessionId || 'default'}
-                            originalText={text}
-                            onEntityClick={e => setHighlightedEntityId(e.id)}
-                          />
-                        </div>
-                        <div className="border-t border-white/10 p-4" style={{ height: 260 }}>
-                          <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-2">
-                            Frise temporelle
-                          </p>
-                          <TimelineView
-                            entities={entities}
-                            relations={relations}
-                            originalText={text}
-                            anomalyIds={anomalyIds}
-                            onEventClick={e => setHighlightedEntityId(e.id)}
-                          />
-                        </div>
+                      <div style={{ height: 680 }}>
+                        <MapView
+                          entities={entities}
+                          relations={relations}
+                          sessionId={sessionId || 'default'}
+                          originalText={text}
+                          onEntityClick={e => setHighlightedEntityId(e.id)}
+                        />
+                      </div>
+                    </Suspense>
+                  )}
+                  {activeTab === 'frise' && (
+                    <Suspense fallback={<TabSkeleton />}>
+                      <div className="p-4" style={{ height: 680 }}>
+                        <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-3">
+                          Frise chronologique
+                        </p>
+                        <TimelineView
+                          entities={entities}
+                          relations={relations}
+                          originalText={text}
+                          anomalyIds={anomalyIds}
+                          onEventClick={e => setHighlightedEntityId(e.id)}
+                        />
                       </div>
                     </Suspense>
                   )}
@@ -831,6 +842,7 @@ export default function ImprovedExplorerPage() {
                       <PropagationPanel
                         sessionId={sessionId || 'default'}
                         entities={entities}
+                        relations={relations}
                         onPropagationComplete={(result) => console.log('Propagation:', result)}
                       />
                     </Suspense>

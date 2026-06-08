@@ -2,12 +2,12 @@
   <rect width="800" height="120" fill="#0f172a" rx="8"/>
   <text x="400" y="28" text-anchor="middle" fill="#22d3ee" font-size="14" font-family="system-ui" font-weight="600">Phase 2  Pipeline NLP (Mois 3)</text>
   <rect x="30" y="50" width="110" height="50" fill="#1e3a5f" rx="4"/><text x="55" y="80" fill="#fff" font-size="10" font-family="system-ui">NER</text>
-  <text x="155" y="80" fill="#64748b" font-size="18">’</text>
+  <text x="155" y="80" fill="#64748b" font-size="18">ï¿½</text>
   <rect x="175" y="50" width="110" height="50" fill="#1e3a5f" rx="4"/><text x="188" y="80" fill="#fff" font-size="10" font-family="system-ui">Relations</text>
-  <text x="300" y="80" fill="#64748b" font-size="18">’</text>
-  <rect x="320" y="50" width="110" height="50" fill="#1e3a5f" rx="4"/><text x="335" y="80" fill="#fff" font-size="10" font-family="system-ui">Géocodage</text>
-  <text x="445" y="80" fill="#64748b" font-size="18">’</text>
+  <text x="300" y="80" fill="#64748b" font-size="18">ï¿½</text>
+  <rect x="320" y="50" width="110" height="50" fill="#1e3a5f" rx="4"/><text x="335" y="80" fill="#fff" font-size="10" font-family="system-ui">Gï¿½ocodage</text>
+  <text x="445" y="80" fill="#64748b" font-size="18">ï¿½</text>
   <rect x="465" y="50" width="110" height="50" fill="#1e3a5f" rx="4"/><text x="478" y="80" fill="#fff" font-size="10" font-family="system-ui">Neo4j</text>
-  <text x="590" y="80" fill="#64748b" font-size="18">’</text>
+  <text x="590" y="80" fill="#64748b" font-size="18">ï¿½</text>
   <rect x="610" y="50" width="160" height="50" fill="#0891b2" rx="4"/><text x="640" y="80" fill="#fff" font-size="10" font-family="system-ui">Graphe JSON</text>
 </svg>

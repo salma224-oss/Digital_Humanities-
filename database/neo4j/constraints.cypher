@@ -112,6 +112,22 @@ FOR ()-[r:RELATES_TO]-() ON (r.sessionId);
 
 
 // ===========================================
+// INDEXES COMPOSITES — Phase 5 (optimisation)
+// ===========================================
+
+// Index composite sessionId + type (requête la plus fréquente du pipeline)
+CREATE INDEX entity_session_type IF NOT EXISTS
+FOR (e:Entity) ON (e.sessionId, e.type);
+
+// Index composite sessionId + date (timeline queries)
+CREATE INDEX entity_session_date IF NOT EXISTS
+FOR (e:Entity) ON (e.sessionId, e.date);
+
+// Index full-text sur le nom (recherche textuelle)
+CREATE FULLTEXT INDEX entity_name_fulltext IF NOT EXISTS
+FOR (e:Entity) ON EACH [e.name, e.normalizedName];
+
+// ===========================================
 // NOTES POUR PHASE 2
 // ===========================================
 

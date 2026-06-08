@@ -79,7 +79,8 @@ async def process_text(request: ProcessRequest) -> ProcessResponse:
                 relations = await rel_service.extract_relations(
                     text=request.text,
                     entities=entities,
-                    session_id=session_id
+                    session_id=session_id,
+                    language=language if language != "auto" else "fr",
                 )
             except Exception as e:
                 logger.warning(f"Relation extraction failed: {e}")

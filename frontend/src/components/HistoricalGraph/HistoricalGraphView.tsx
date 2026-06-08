@@ -1,12 +1,11 @@
 /**
- * HistoricalGraphView
- * Knowledge Graph interactif inspiré de Palantir / Neo4j Bloom
- * - vis-network avec physics ForceAtlas2
- * - 14 types d'entités historiques
- * - 13 types de relations canoniques
- * - Filtrage par type et relation
- * - Panneau de détail au clic
- * - Panneau d'analyse (findings, communities, stats)
+ * HistoricalGraphView — Knowledge Graph épuré
+ *
+ * Améliorations vs version précédente :
+ *  1. Seuls les nœuds ayant au moins une relation sont affichés
+ *  2. Explication Mistral : narrative + acteurs clés + résumé (onglet "Analyse IA")
+ *  3. Supprimé : légende overlay, hint text, toggle community colors, filtre relations
+ *  4. Sidebar restructurée : Analyse IA · Stats · Clusters
  */
 
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
@@ -15,25 +14,19 @@ import { DataSet } from 'vis-data'
 import type { Entity, Relation } from '@/types'
 import type { HistoricalGraph, HistoricalNode, GraphCommunity } from '@/types/historical'
 import {
-  HIST_NODE_COLORS, HIST_NODE_LABELS, HIST_EDGE_LABELS,
-  HIST_EDGE_COLORS,
+  HIST_NODE_COLORS, HIST_NODE_LABELS, HIST_EDGE_LABELS, HIST_EDGE_COLORS,
 } from '@/types/historical'
 import { buildHistoricalGraph } from '@/services/historicalGraphApi'
-import GraphFindings from './GraphFindings'
+import { analyzeKnowledgeGraph, type GraphAnalysisResult } from '@/services/graphAnalysisApi'
 
 interface Props {
-  entities: Entity[]
-  relations: Relation[]
-  sessionId: string
+  entities:     Entity[]
+  relations:    Relation[]
+  sessionId:    string
   originalText?: string
 }
 
-const ALL_NODE_TYPES = Object.keys(HIST_NODE_LABELS)
-const ALL_REL_TYPES  = Object.keys(HIST_EDGE_LABELS)
-
-export default function HistoricalGraphView({
-  entities, relations, sessionId, originalText = '',
-}: Props) {
+export default function HistoricalGraphView({ entities, relations, sessionId, originalText = '' }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const networkRef   = useRef<Network | null>(null)
   const nodesDs      = useRef<DataSet<any> | null>(null)
@@ -43,23 +36,46 @@ export default function HistoricalGraphView({
   const [loading,        setLoading]        = useState(false)
   const [error,          setError]          = useState<string | null>(null)
   const [selectedNode,   setSelectedNode]   = useState<HistoricalNode | null>(null)
-  const [activeTypes,    setActiveTypes]    = useState<Set<string>>(new Set(ALL_NODE_TYPES))
-  const [activeRels,     setActiveRels]     = useState<Set<string>>(new Set(ALL_REL_TYPES))
+  const [activeTypes,    setActiveTypes]    = useState<Set<string>>(new Set())
   const [physicsOn,      setPhysicsOn]      = useState(true)
-  const [showCommunity,  setShowCommunity]  = useState(true)
-  const [tab,            setTab]            = useState<'findings' | 'stats' | 'community'>('findings')
+  const [tab,            setTab]            = useState<'llm' | 'stats' | 'community'>('llm')
   const [searchQuery,    setSearchQuery]    = useState('')
   const [highlightedIds, setHighlightedIds] = useState<Set<string>>(new Set())
 
-  // ── Build graph on mount / when data changes ──────────────────────────────
+  // ── Analyse Mistral ───────────────────────────────────────────────────────
+  const [llmAnalysis, setLlmAnalysis] = useState<GraphAnalysisResult | null>(null)
+  const [llmLoading,  setLlmLoading]  = useState(false)
+
+  // ── Build graph on mount / data change ───────────────────────────────────
   useEffect(() => {
     if (entities.length === 0) return
     setLoading(true)
     setError(null)
+    setGraph(null)
+    setLlmAnalysis(null)
+    networkRef.current?.destroy()
+    networkRef.current = null
+
     buildHistoricalGraph(sessionId, entities, relations, originalText)
       .then(resp => {
         if (resp.success && resp.graph) {
-          setGraph(resp.graph)
+          const g = resp.graph
+          setGraph(g)
+
+          // Initialise type filter to all connected types
+          const connectedIds = new Set(g.edges.flatMap(e => [e.source, e.target]))
+          const types = new Set(g.nodes.filter(n => connectedIds.has(n.id)).map(n => n.type))
+          setActiveTypes(types)
+
+          // Trigger Mistral analysis in parallel
+          setLlmLoading(true)
+          const communities = g.communities?.map(c => ({
+            id: c.id, label: c.label, member_ids: c.member_ids,
+          })) ?? []
+          analyzeKnowledgeGraph(entities, relations, originalText, communities)
+            .then(res => setLlmAnalysis(res))
+            .catch(() => setLlmAnalysis(null))
+            .finally(() => setLlmLoading(false))
         } else {
           setError(resp.error || 'Erreur inconnue')
         }
@@ -69,21 +85,22 @@ export default function HistoricalGraphView({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId, entities.length, relations.length])
 
-  // ── Build vis-network nodes/edges arrays ──────────────────────────────────
+  // ── Nodes: only those with at least one relation ──────────────────────────
+  const connectedNodeIds = useMemo(() => {
+    if (!graph) return new Set<string>()
+    return new Set(graph.edges.flatMap(e => [e.source, e.target]))
+  }, [graph])
+
   const visNodes = useMemo(() => {
     if (!graph) return []
     return graph.nodes
-      .filter(n => activeTypes.has(n.type))
+      .filter(n => connectedNodeIds.has(n.id) && activeTypes.has(n.type))
       .map(n => {
         const inSearch = searchQuery.length >= 2
-          ? n.label.toLowerCase().includes(searchQuery.toLowerCase())
-          : true
+          ? n.label.toLowerCase().includes(searchQuery.toLowerCase()) : true
         const isHighlighted = highlightedIds.size > 0 ? highlightedIds.has(n.id) : true
         const dim = !inSearch || !isHighlighted
-
-        const baseColor = showCommunity && n.community_id != null
-          ? (graph.communities[n.community_id]?.color ?? n.color)
-          : n.color
+        const baseColor = n.color
 
         return {
           id:    n.id,
@@ -111,41 +128,37 @@ export default function HistoricalGraphView({
           shape: shapeForType(n.type),
         }
       })
-  }, [graph, activeTypes, searchQuery, highlightedIds, showCommunity])
+  }, [graph, connectedNodeIds, activeTypes, searchQuery, highlightedIds])
 
   const visEdges = useMemo(() => {
     if (!graph) return []
-    const visibleNodeIds = new Set(visNodes.map(n => n.id))
+    const visibleIds = new Set(visNodes.map(n => n.id))
     return graph.edges
-      .filter(e =>
-        activeRels.has(e.normalized_type) &&
-        visibleNodeIds.has(e.source) &&
-        visibleNodeIds.has(e.target)
-      )
+      .filter(e => visibleIds.has(e.source) && visibleIds.has(e.target))
       .map(e => ({
         id:    e.id,
         from:  e.source,
         to:    e.target,
         label: HIST_EDGE_LABELS[e.normalized_type] || e.normalized_type,
-        title: `${e.source_label} → ${HIST_EDGE_LABELS[e.normalized_type] || e.relation_type} → ${e.target_label}\nConfiance : ${Math.round(e.confidence * 100)}%`,
+        title: `${e.source_label} → ${HIST_EDGE_LABELS[e.normalized_type] || e.relation_type} → ${e.target_label}`,
         color: {
           color:     e.color,
           highlight: '#fff',
           hover:     e.color,
           opacity:   highlightedIds.size > 0 &&
                      !highlightedIds.has(e.source) &&
-                     !highlightedIds.has(e.target) ? 0.15 : 0.7,
+                     !highlightedIds.has(e.target) ? 0.12 : 0.7,
         },
-        width:         e.width,
-        font:          { size: 9, color: '#94a3b8', strokeWidth: 2, strokeColor: '#0f172a', align: 'middle' },
-        smooth:        { type: 'dynamic' },
-        arrows:        { to: { enabled: e.normalized_type !== 'connected_to', scaleFactor: 0.6 } },
-        dashes:        e.normalized_type === 'connected_to',
+        width:          e.width,
+        font:           { size: 9, color: '#94a3b8', strokeWidth: 2, strokeColor: '#0f172a', align: 'middle' },
+        smooth:         { type: 'dynamic' },
+        arrows:         { to: { enabled: e.normalized_type !== 'connected_to', scaleFactor: 0.6 } },
+        dashes:         e.normalized_type === 'connected_to',
         selectionWidth: 3,
       }))
-  }, [graph, activeRels, visNodes, highlightedIds])
+  }, [graph, visNodes, highlightedIds])
 
-  // ── Initialise / update vis-network ───────────────────────────────────────
+  // ── Init / update vis-network ─────────────────────────────────────────────
   useEffect(() => {
     if (!containerRef.current || visNodes.length === 0) return
 
@@ -164,7 +177,6 @@ export default function HistoricalGraphView({
           const nid = params.nodes[0] as string
           const node = graph?.nodes.find(n => n.id === nid) ?? null
           setSelectedNode(node)
-          // Highlight connected nodes
           if (node && graph) {
             const connected = new Set<string>([nid])
             graph.edges.forEach(e => {
@@ -188,220 +200,144 @@ export default function HistoricalGraphView({
         }
       })
     } else {
-      nodesDs.current?.clear()
-      nodesDs.current?.add(visNodes)
-      edgesDs.current?.clear()
-      edgesDs.current?.add(visEdges)
+      nodesDs.current?.clear(); nodesDs.current?.add(visNodes)
+      edgesDs.current?.clear(); edgesDs.current?.add(visEdges)
     }
   }, [visNodes, visEdges, graph, physicsOn])
 
-  // Physics toggle
-  useEffect(() => {
-    networkRef.current?.setOptions({ physics: { enabled: physicsOn } })
-  }, [physicsOn])
-
-  // Cleanup
+  useEffect(() => { networkRef.current?.setOptions({ physics: { enabled: physicsOn } }) }, [physicsOn])
   useEffect(() => () => { networkRef.current?.destroy(); networkRef.current = null }, [])
 
-  // ── Controls ──────────────────────────────────────────────────────────────
-  const toggleType = useCallback((t: string) =>
+  const toggleType  = useCallback((t: string) =>
     setActiveTypes(prev => { const s = new Set(prev); s.has(t) ? s.delete(t) : s.add(t); return s }), [])
-  const toggleRel  = useCallback((r: string) =>
-    setActiveRels(prev => { const s = new Set(prev); s.has(r) ? s.delete(r) : s.add(r); return s }), [])
-
-  const fitGraph   = useCallback(() => networkRef.current?.fit({ animation: { duration: 500, easingFunction: 'easeInOutQuad' } }), [])
-  const resetSim   = useCallback(() => {
+  const fitGraph    = useCallback(() =>
+    networkRef.current?.fit({ animation: { duration: 500, easingFunction: 'easeInOutQuad' } }), [])
+  const resetSim    = useCallback(() => {
     networkRef.current?.setOptions({ physics: { enabled: true } })
     networkRef.current?.stabilize(100)
     if (!physicsOn) setTimeout(() => networkRef.current?.setOptions({ physics: { enabled: false } }), 1500)
   }, [physicsOn])
 
   // ── Early returns ─────────────────────────────────────────────────────────
-  if (entities.length === 0) {
-    return <EmptyState />
-  }
+  if (entities.length === 0) return <EmptyState />
+  if (loading)               return <LoadingState />
+  if (error)                 return <ErrorState message={error} />
+  if (!graph)                return null
 
-  if (loading) {
-    return <LoadingState />
-  }
+  const presentTypes = [...new Set(
+    graph.nodes.filter(n => connectedNodeIds.has(n.id)).map(n => n.type)
+  )].sort()
 
-  if (error) {
-    return <ErrorState message={error} />
-  }
-
-  if (!graph) return null
-
-  const presentTypes = [...new Set(graph.nodes.map(n => n.type))].sort()
-  const presentRels  = [...new Set(graph.edges.map(e => e.normalized_type))].sort()
+  const isolatedCount = graph.nodes.length - connectedNodeIds.size
 
   return (
-    <div className="flex flex-col gap-3 h-full">
+    <div className="flex flex-col gap-2 h-full">
 
-      {/* ── Header bar ──────────────────────────────────────────────────────── */}
+      {/* ── Barre de contrôles ──────────────────────────────────────────── */}
       <div className="flex flex-wrap items-center gap-2 px-1">
-        {/* Search */}
+        {/* Recherche */}
         <div className="relative">
           <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500"
             fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
               d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
           </svg>
-          <input
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
+          <input value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
             placeholder="Rechercher une entité…"
             className="pl-7 pr-3 py-1.5 rounded-lg bg-slate-800 border border-white/10 text-xs
               text-slate-300 placeholder-slate-600 focus:border-cyan-500/40 focus:outline-none w-44"
           />
         </div>
 
-        {/* Physics toggle */}
-        <button
-          onClick={() => setPhysicsOn(v => !v)}
+        <button onClick={() => setPhysicsOn(v => !v)}
           className={`px-2.5 py-1.5 rounded-lg text-xs border font-medium transition ${
             physicsOn
               ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'
               : 'bg-white/5 text-slate-400 border-white/10 hover:text-white'
-          }`}
-        >
+          }`}>
           {physicsOn ? 'Physique ON' : 'Physique OFF'}
         </button>
 
-        {/* Community colors */}
-        <button
-          onClick={() => setShowCommunity(v => !v)}
-          className={`px-2.5 py-1.5 rounded-lg text-xs border font-medium transition ${
-            showCommunity
-              ? 'bg-purple-500/15 text-purple-300 border-purple-500/30'
-              : 'bg-white/5 text-slate-400 border-white/10 hover:text-white'
-          }`}
-        >
-          Clusters {showCommunity ? 'ON' : 'OFF'}
-        </button>
-
-        <button onClick={fitGraph} className="px-2.5 py-1.5 rounded-lg text-xs border border-white/10 text-slate-400 hover:text-white hover:bg-white/5 transition">
+        <button onClick={fitGraph}
+          className="px-2.5 py-1.5 rounded-lg text-xs border border-white/10 text-slate-400 hover:text-white hover:bg-white/5 transition">
           Recentrer
         </button>
-        <button onClick={resetSim} className="px-2.5 py-1.5 rounded-lg text-xs border border-white/10 text-slate-400 hover:text-white hover:bg-white/5 transition">
+        <button onClick={resetSim}
+          className="px-2.5 py-1.5 rounded-lg text-xs border border-white/10 text-slate-400 hover:text-white hover:bg-white/5 transition">
           Réorganiser
         </button>
 
         <span className="ml-auto text-[10px] text-slate-600 tabular-nums">
-          {graph.stats.node_count} nœuds · {graph.stats.edge_count} liens
-          · {graph.stats.community_count} clusters
-          · densité {(graph.stats.density * 100).toFixed(1)}%
+          {visNodes.length} nœuds · {visEdges.length} liens
+          {isolatedCount > 0 && (
+            <span className="ml-1 text-slate-700">({isolatedCount} isolés masqués)</span>
+          )}
         </span>
       </div>
 
-      {/* ── Type filters ──────────────────────────────────────────────────── */}
+      {/* ── Filtres par type d'entité ────────────────────────────────────── */}
       <div className="flex flex-wrap gap-1.5 px-1">
         {presentTypes.map(type => (
-          <button
-            key={type}
-            onClick={() => toggleType(type)}
+          <button key={type} onClick={() => toggleType(type)}
             className="flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold border transition-all"
             style={{
               borderColor: HIST_NODE_COLORS[type] || '#6b7280',
               background:  activeTypes.has(type) ? (HIST_NODE_COLORS[type] || '#6b7280') + '25' : 'transparent',
               color:       activeTypes.has(type) ? (HIST_NODE_COLORS[type] || '#6b7280') : '#64748b',
-            }}
-          >
+            }}>
             <span className="w-1.5 h-1.5 rounded-full flex-shrink-0"
               style={{ background: activeTypes.has(type) ? (HIST_NODE_COLORS[type] || '#6b7280') : '#475569' }} />
             {HIST_NODE_LABELS[type] || type}
-            <span className="opacity-60">
-              {graph.stats.type_distribution[type] || 0}
+            <span className="opacity-60 ml-0.5">
+              {graph.nodes.filter(n => n.type === type && connectedNodeIds.has(n.id)).length}
             </span>
-          </button>
-        ))}
-        <span className="text-slate-700 mx-1 self-center">|</span>
-        {presentRels.map(rel => (
-          <button
-            key={rel}
-            onClick={() => toggleRel(rel)}
-            className="flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] border transition"
-            style={{
-              borderColor: HIST_EDGE_COLORS[rel] || '#64748b',
-              background:  activeRels.has(rel) ? (HIST_EDGE_COLORS[rel] || '#64748b') + '20' : 'transparent',
-              color:       activeRels.has(rel) ? (HIST_EDGE_COLORS[rel] || '#64748b') : '#64748b',
-            }}
-          >
-            {HIST_EDGE_LABELS[rel] || rel}
           </button>
         ))}
       </div>
 
-      {/* ── Main layout: graph + sidebar ──────────────────────────────────── */}
-      <div className="flex gap-3 flex-1 min-h-0" style={{ minHeight: 460 }}>
+      {/* ── Layout principal : graphe + sidebar ─────────────────────────── */}
+      <div className="flex gap-3 flex-1 min-h-0" style={{ minHeight: 420 }}>
 
-        {/* Graph canvas */}
+        {/* Canvas du graphe */}
         <div className="relative flex-1 min-h-0 rounded-xl overflow-hidden border border-white/8 bg-slate-950">
           <div ref={containerRef} className="w-full h-full" />
-
-          {/* Legend overlay */}
-          <div className="absolute bottom-3 left-3 bg-slate-900/90 backdrop-blur-sm rounded-lg p-2.5 text-[10px] space-y-1 max-w-[130px]">
-            {presentTypes.slice(0, 8).map(t => (
-              <div key={t} className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full flex-shrink-0"
-                  style={{ background: HIST_NODE_COLORS[t] || '#6b7280' }} />
-                <span className="text-slate-400">{HIST_NODE_LABELS[t] || t}</span>
-              </div>
-            ))}
-            <div className="pt-1 border-t border-slate-700 space-y-1">
-              <div className="flex items-center gap-1.5">
-                <span className="w-4 h-0.5 bg-green-400" />
-                <span className="text-slate-500">Alliance</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-4 h-0.5 bg-red-400" />
-                <span className="text-slate-500">Conflit</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-4 h-0.5 border-t border-dashed border-slate-500" />
-                <span className="text-slate-500">Connexion</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Hint */}
-          <div className="absolute top-3 left-3 text-[10px] text-slate-600 bg-slate-950/70 px-2 py-1 rounded pointer-events-none">
-            Clic : détail · Double-clic : zoom · Molette : zoom · Glisser : déplacer
-          </div>
         </div>
 
         {/* Sidebar */}
         <aside className="w-64 flex-shrink-0 flex flex-col gap-2">
 
-          {/* Selected node card */}
+          {/* Carte nœud sélectionné */}
           {selectedNode && (
-            <NodeDetailCard node={selectedNode} graph={graph} onClose={() => {
-              setSelectedNode(null)
-              setHighlightedIds(new Set())
-            }} />
+            <NodeDetailCard node={selectedNode} graph={graph}
+              onClose={() => { setSelectedNode(null); setHighlightedIds(new Set()) }}
+            />
           )}
 
-          {/* Analysis tabs */}
+          {/* Onglets d'analyse */}
           <div className="flex-1 rounded-xl border border-white/10 bg-slate-900/80 flex flex-col overflow-hidden">
             <div className="flex border-b border-white/8">
-              {(['findings', 'stats', 'community'] as const).map(t => (
-                <button key={t} onClick={() => setTab(t)}
+              {([
+                { id: 'llm',       label: 'Analyse IA' },
+                { id: 'stats',     label: 'Stats' },
+                { id: 'community', label: 'Clusters' },
+              ] as const).map(t => (
+                <button key={t.id} onClick={() => setTab(t.id)}
                   className={`flex-1 py-2 text-[10px] font-semibold uppercase tracking-wide transition ${
-                    tab === t
+                    tab === t.id
                       ? 'text-cyan-300 border-b-2 border-cyan-400'
                       : 'text-slate-500 hover:text-slate-300'
-                  }`}
-                >
-                  {t === 'findings' ? 'Analyses' : t === 'stats' ? 'Stats' : 'Clusters'}
+                  }`}>
+                  {t.label}
                 </button>
               ))}
             </div>
 
             <div className="flex-1 overflow-y-auto p-3">
-              {tab === 'findings' && (
-                <GraphFindings findings={graph.findings} />
+              {tab === 'llm' && (
+                <LLMPanel analysis={llmAnalysis} loading={llmLoading} />
               )}
               {tab === 'stats' && (
-                <StatsPanel graph={graph} />
+                <StatsPanel graph={graph} connectedCount={connectedNodeIds.size} />
               )}
               {tab === 'community' && (
                 <CommunityPanel
@@ -418,17 +354,110 @@ export default function HistoricalGraphView({
   )
 }
 
-// ── Node detail card ──────────────────────────────────────────────────────────
+// ── Panneau Analyse IA (Mistral) ──────────────────────────────────────────────
+
+function LLMPanel({ analysis, loading }: { analysis: GraphAnalysisResult | null; loading: boolean }) {
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-3 py-8">
+        <div className="w-6 h-6 rounded-full border-2 border-cyan-700 border-t-cyan-300 animate-spin" />
+        <p className="text-[11px] text-slate-500">Analyse Mistral en cours…</p>
+      </div>
+    )
+  }
+
+  if (!analysis || !analysis.success) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-2 py-8 text-center">
+        <svg className="w-8 h-8 text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
+            d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+        </svg>
+        <p className="text-[11px] text-slate-500">
+          {analysis?.error ?? 'Clé MISTRAL_API_KEY non configurée'}
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4 text-[12px]">
+
+      {/* Récit principal */}
+      {analysis.narrative && (
+        <section>
+          <p className="text-[9px] font-bold uppercase tracking-wider text-cyan-600 mb-1.5">
+            Récit du graphe
+          </p>
+          <p className="text-slate-300 leading-relaxed">{analysis.narrative}</p>
+        </section>
+      )}
+
+      {/* Acteurs centraux */}
+      {analysis.central_entities?.length > 0 && (
+        <section>
+          <p className="text-[9px] font-bold uppercase tracking-wider text-amber-600 mb-1.5">
+            Acteurs clés
+          </p>
+          <div className="space-y-2">
+            {analysis.central_entities.slice(0, 4).map((e, i) => (
+              <div key={i} className="rounded-lg bg-slate-800/60 px-2.5 py-2">
+                <p className="font-semibold text-white text-[11px] leading-tight">{e.name}</p>
+                <p className="text-slate-400 text-[10px] mt-0.5 leading-snug">{e.role}</p>
+                {e.importance && (
+                  <p className="text-amber-500/70 text-[10px] mt-0.5 italic">{e.importance}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Conflits détectés */}
+      {analysis.conflicts?.length > 0 && (
+        <section>
+          <p className="text-[9px] font-bold uppercase tracking-wider text-red-600 mb-1.5">
+            Conflits & tensions
+          </p>
+          <div className="space-y-1.5">
+            {analysis.conflicts.slice(0, 3).map((c, i) => (
+              <div key={i} className="rounded-lg bg-red-950/30 border border-red-900/30 px-2.5 py-2">
+                <p className="text-red-300 font-medium text-[10px]">{c.type}</p>
+                {c.parties?.length > 0 && (
+                  <p className="text-slate-400 text-[10px] mt-0.5">
+                    {c.parties.join(' · ')}
+                  </p>
+                )}
+                {c.context && (
+                  <p className="text-slate-500 text-[10px] mt-0.5 italic leading-snug">{c.context}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Résumé global */}
+      {analysis.summary && (
+        <section>
+          <p className="text-[9px] font-bold uppercase tracking-wider text-purple-500 mb-1.5">
+            Synthèse
+          </p>
+          <p className="text-slate-400 leading-relaxed text-[11px]">{analysis.summary}</p>
+        </section>
+      )}
+
+    </div>
+  )
+}
+
+// ── Carte nœud sélectionné ────────────────────────────────────────────────────
 
 function NodeDetailCard({ node, graph, onClose }: {
-  node: HistoricalNode
-  graph: HistoricalGraph
-  onClose: () => void
+  node: HistoricalNode; graph: HistoricalGraph; onClose: () => void
 }) {
   const color = HIST_NODE_COLORS[node.type] || '#6b7280'
-  const connectedEdges = graph.edges.filter(
-    e => e.source === node.id || e.target === node.id,
-  )
+  const edges = graph.edges.filter(e => e.source === node.id || e.target === node.id)
 
   return (
     <div className="rounded-xl border bg-slate-900/95 p-3 relative flex-shrink-0"
@@ -448,18 +477,12 @@ function NodeDetailCard({ node, graph, onClose }: {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-1.5 mb-2">
-        {[
-          { label: 'Influence', value: `${node.influence_score.toFixed(1)}/100`, color: '#f59e0b' },
-          { label: 'Connexions', value: node.degree, color: '#06b6d4' },
-          { label: 'PageRank',   value: `${(node.pagerank * 100).toFixed(1)}%`, color: '#a855f7' },
-          { label: 'Intermédiarité', value: `${(node.betweenness * 100).toFixed(1)}%`, color: '#10b981' },
-        ].map(m => (
-          <div key={m.label} className="bg-slate-800/60 rounded-lg px-2 py-1.5 text-center">
-            <p className="text-[11px] font-bold" style={{ color: m.color }}>{m.value}</p>
-            <p className="text-[9px] text-slate-500 mt-0.5 leading-tight">{m.label}</p>
-          </div>
-        ))}
+      <div className="flex items-center gap-2 mb-2 px-1">
+        <span className="text-[11px] text-slate-400">
+          Cité dans
+          <span className="font-bold text-white mx-1">{node.degree}</span>
+          relation{node.degree > 1 ? 's' : ''} du texte
+        </span>
       </div>
 
       {node.metadata.context && (
@@ -469,19 +492,19 @@ function NodeDetailCard({ node, graph, onClose }: {
         </p>
       )}
 
-      {connectedEdges.length > 0 && (
+      {edges.length > 0 && (
         <div>
           <p className="text-[9px] font-semibold text-slate-500 uppercase tracking-wider mb-1">
-            Relations ({connectedEdges.length})
+            Relations ({edges.length})
           </p>
-          <div className="space-y-0.5 max-h-24 overflow-y-auto">
-            {connectedEdges.slice(0, 6).map(e => {
-              const other = e.source === node.id ? e.target_label : e.source_label
+          <div className="space-y-0.5 max-h-28 overflow-y-auto">
+            {edges.slice(0, 8).map(e => {
+              const other    = e.source === node.id ? e.target_label : e.source_label
               const relColor = HIST_EDGE_COLORS[e.normalized_type] || '#64748b'
               return (
                 <div key={e.id} className="flex items-center gap-1.5 text-[10px]">
                   <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: relColor }} />
-                  <span className="text-slate-400 flex-shrink-0" style={{ color: relColor }}>
+                  <span className="flex-shrink-0" style={{ color: relColor }}>
                     {HIST_EDGE_LABELS[e.normalized_type] || e.normalized_type}
                   </span>
                   <span className="text-slate-300 truncate">{other}</span>
@@ -495,65 +518,104 @@ function NodeDetailCard({ node, graph, onClose }: {
   )
 }
 
-// ── Stats panel ───────────────────────────────────────────────────────────────
+// ── Stats panel — lecture du contenu (pas de métriques ML) ───────────────────
 
-function StatsPanel({ graph }: { graph: HistoricalGraph }) {
-  const topInfluencers = [...graph.nodes]
-    .sort((a, b) => b.influence_score - a.influence_score)
-    .slice(0, 5)
+function StatsPanel({ graph }: { graph: HistoricalGraph; connectedCount?: number }) {
+  // Qui apparaît le plus souvent en relation ? Classé par nombre de connexions.
+  const mostConnected = [...graph.nodes]
+    .filter(n => n.degree > 0)
+    .sort((a, b) => b.degree - a.degree)
+    .slice(0, 6)
+
+  // Répartition des types d'entités (seulement les nœuds en relation)
+  const typeCounts: Record<string, number> = {}
+  graph.nodes.forEach(n => {
+    if (n.degree > 0) typeCounts[n.type] = (typeCounts[n.type] ?? 0) + 1
+  })
+
+  // Relations les plus fréquentes
+  const sortedRelations = Object.entries(graph.stats.relation_distribution)
+    .sort(([, a], [, b]) => b - a)
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-2">
-        {[
-          { label: 'Nœuds', value: graph.stats.node_count, color: '#6366f1' },
-          { label: 'Liens', value: graph.stats.edge_count, color: '#22c55e' },
-          { label: 'Clusters', value: graph.stats.community_count, color: '#06b6d4' },
-          { label: 'Densité', value: `${(graph.stats.density * 100).toFixed(1)}%`, color: '#f59e0b' },
-        ].map(s => (
-          <div key={s.label} className="bg-slate-800/50 rounded-lg p-2.5 text-center">
-            <p className="text-lg font-bold" style={{ color: s.color }}>{s.value}</p>
-            <p className="text-[10px] text-slate-500 mt-0.5">{s.label}</p>
-          </div>
-        ))}
-      </div>
+    <div className="space-y-5 text-[12px]">
 
-      <div>
-        <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-2">
-          Top acteurs par influence
+      {/* Ce texte parle de… */}
+      <section>
+        <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500 mb-2">
+          Ce texte parle de…
         </p>
-        <ol className="space-y-1.5">
-          {topInfluencers.map((n, i) => (
-            <li key={n.id} className="flex items-center gap-2">
-              <span className="text-[10px] font-bold text-amber-400 w-4">#{i + 1}</span>
-              <span className="w-2 h-2 rounded-full flex-shrink-0"
-                style={{ background: HIST_NODE_COLORS[n.type] || '#6b7280' }} />
-              <span className="text-[11px] text-slate-200 flex-1 truncate">{n.label}</span>
-              <span className="text-[10px] text-slate-500">{n.influence_score.toFixed(0)}</span>
-            </li>
-          ))}
-        </ol>
-      </div>
-
-      <div>
-        <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-2">
-          Types de relations
-        </p>
-        <div className="space-y-1">
-          {Object.entries(graph.stats.relation_distribution)
+        <div className="flex flex-wrap gap-1.5">
+          {Object.entries(typeCounts)
             .sort(([, a], [, b]) => b - a)
-            .map(([rel, count]) => (
-              <div key={rel} className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full flex-shrink-0"
-                  style={{ background: HIST_EDGE_COLORS[rel] || '#64748b' }} />
-                <span className="text-[10px] text-slate-400 flex-1 truncate">
-                  {HIST_EDGE_LABELS[rel] || rel}
-                </span>
-                <span className="text-[10px] text-slate-500">{count}</span>
-              </div>
+            .map(([type, count]) => (
+              <span key={type}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-medium border"
+                style={{
+                  borderColor: (HIST_NODE_COLORS[type] || '#6b7280') + '50',
+                  color:       HIST_NODE_COLORS[type] || '#94a3b8',
+                  background:  (HIST_NODE_COLORS[type] || '#6b7280') + '15',
+                }}>
+                <span className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                  style={{ background: HIST_NODE_COLORS[type] || '#6b7280' }} />
+                {count} {count === 1
+                  ? (HIST_NODE_LABELS[type] || type).replace(/s$/, '')
+                  : HIST_NODE_LABELS[type] || type}
+              </span>
             ))}
         </div>
-      </div>
+      </section>
+
+      {/* Les personnages / entités les plus cités */}
+      <section>
+        <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500 mb-2">
+          Les plus cités dans le texte
+        </p>
+        <div className="space-y-1.5">
+          {mostConnected.map(n => (
+            <div key={n.id} className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full flex-shrink-0"
+                style={{ background: HIST_NODE_COLORS[n.type] || '#6b7280' }} />
+              <span className="text-slate-200 flex-1 truncate font-medium">{n.label}</span>
+              <span className="text-[10px] text-slate-500 flex-shrink-0">
+                {n.degree} lien{n.degree > 1 ? 's' : ''}
+              </span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Types de liens dans le texte */}
+      {sortedRelations.length > 0 && (
+        <section>
+          <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500 mb-2">
+            Liens présents dans le texte
+          </p>
+          <div className="space-y-2">
+            {sortedRelations.map(([rel, count]) => {
+              const max = sortedRelations[0][1]
+              return (
+                <div key={rel}>
+                  <div className="flex justify-between mb-0.5">
+                    <span className="text-[10px] text-slate-300">
+                      {HIST_EDGE_LABELS[rel] || rel}
+                    </span>
+                    <span className="text-[10px] text-slate-500">{count}×</span>
+                  </div>
+                  <div className="h-1 rounded-full bg-slate-800 overflow-hidden">
+                    <div className="h-full rounded-full"
+                      style={{
+                        width: `${(count / max) * 100}%`,
+                        background: HIST_EDGE_COLORS[rel] || '#64748b',
+                      }} />
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
+
     </div>
   )
 }
@@ -577,19 +639,16 @@ function CommunityPanel({ communities, onHighlight, onClear }: {
     <div className="space-y-2">
       <div className="flex justify-between items-center mb-2">
         <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
-          {communities.length} sphères géopolitiques
+          {communities.length} sphères
         </p>
         <button onClick={onClear} className="text-[10px] text-slate-600 hover:text-slate-300 transition">
           Tout afficher
         </button>
       </div>
       {communities.map(c => (
-        <button
-          key={c.id}
-          onClick={() => onHighlight(c.member_ids)}
+        <button key={c.id} onClick={() => onHighlight(c.member_ids)}
           className="w-full text-left rounded-lg border px-3 py-2 hover:bg-white/5 transition"
-          style={{ borderColor: c.color + '40' }}
-        >
+          style={{ borderColor: c.color + '40' }}>
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: c.color }} />
             <span className="text-[11px] text-slate-200 font-medium flex-1 truncate">{c.label}</span>
@@ -601,7 +660,7 @@ function CommunityPanel({ communities, onHighlight, onClear }: {
   )
 }
 
-// ── Utility: vis-network options ──────────────────────────────────────────────
+// ── Utilitaires ───────────────────────────────────────────────────────────────
 
 function networkOptions(physicsOn: boolean) {
   return {
@@ -666,7 +725,7 @@ function buildTooltip(n: HistoricalNode): string {
   return `<div style="max-width:220px;font-size:12px;line-height:1.6;padding:6px 10px;background:#1e293b;border:1px solid #334155;border-radius:8px;color:#e2e8f0">${lines.filter(Boolean).join('<br/>')}</div>`
 }
 
-// ── Placeholder screens ───────────────────────────────────────────────────────
+// ── Écrans de substitution ────────────────────────────────────────────────────
 
 function EmptyState() {
   return (
@@ -676,7 +735,7 @@ function EmptyState() {
           d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
       </svg>
       <p className="font-semibold text-slate-400">Aucune entité</p>
-      <p className="text-sm text-slate-600">Analysez un texte pour construire le Knowledge Graph historique.</p>
+      <p className="text-sm text-slate-600">Analysez un texte pour construire le Knowledge Graph.</p>
     </div>
   )
 }

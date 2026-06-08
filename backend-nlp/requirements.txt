@@ -17,6 +17,9 @@ datasets==2.18.0
 accelerate==0.27.2
 huggingface-hub==0.24.0
 
+# NER - dates en toutes lettres
+dateparser==1.2.0
+
 # NER - spaCy
 spacy==3.8.0
 # Modèles spaCy (installés via script)
@@ -48,8 +51,6 @@ pdfplumber==0.10.4
 python-pptx==0.6.23
 python-docx==1.1.0
 
-# LLM - Ollama
-ollama==0.1.5
 aiohttp[speedups]==3.9.3
 
 # ML - Clustering & Anomaly
