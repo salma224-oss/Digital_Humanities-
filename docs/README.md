@@ -9,18 +9,19 @@ Bienvenue dans le dossier de documentation de **Temporal Atlas**, un projet de f
 La documentation est organisée en quatre sections principales :
 
 ### 1. 🚀 Guides des Modules (Format IntellyWeave)
-Chaque onglet et fonctionnalité de l'application dispose d'un guide explicatif complet structuré avec sa description ("Ce que ça fait"), son flux d'utilisation ("Quand et comment ça fonctionne") et ses schémas techniques Mermaid :
+Chaque onglet et fonctionnalité de l'application dispose d'un guide explicatif complet structuré avec sa description ("Ce que ça fait"), son flux d'utilisation ("Quand et comment ça fonctionne") et ses schémas techniques Mermaid.
 
-*   [Pipeline NLP & Résultats](guides/nlp-pipeline/index.md) : Extraction NER (XLM-RoBERTa), extraction de relations (REBEL) et géocodage.
-*   [Carte Interactive](guides/geospatial-mapping/index.md) : Visualisation spatiale 3D (Mapbox GL JS) et animations de flux.
-*   [Frise Chronologique](guides/timeline/index.md) : Chronologie narrative D3.js et enrichissement par LLM.
-*   [Knowledge Graph](guides/knowledge-graph/index.md) : Graphe relationnel (vis-network) et analyses de réseaux (Louvain/Louvain findings).
-*   [ML Analytics](guides/analytics/index.md) : Isolation Forest (anomalies), DBSCAN (clusters), PageRank (pivots) et patterns trans-civilisations.
-*   [What-If Engine](guides/what-if-engine/index.md) : Simulations historiques contrefactuelles via Mistral AI.
-*   [Propagation Engine](guides/propagation-engine/index.md) : Diffusion d'épidémies et d'influences sur réseau (modèle SIR).
-*   [Synthèse & Exports](guides/export-and-summary/index.md) : Résumés académiques Mistral et moteurs d'exports PDF/PNG (Puppeteer).
-*   [Mode Classroom](guides/classroom-mode/index.md) : Sessions de cours collaboratives en temps réel synchronisées par WebSockets.
-*   [StoryPin](guides/storypin/index.md) : Narration locale immersive à la première personne et exports SVG.
+*   [Index des onglets de l'application](guides/index.md)
+*   [Pipeline NLP & Résultats](guides/nlp-pipeline/index.md) : Extraction NER, extraction de relations et géocodage.
+*   [Carte Interactive](guides/geospatial-mapping/index.md) : Visualisation spatiale 3D et animation des flux.
+*   [Frise Chronologique](guides/timeline/index.md) : Chronologie narrative et ordonnancement des événements.
+*   [Knowledge Graph](guides/knowledge-graph/index.md) : Graphe relationnel et analyses de réseaux.
+*   [Analytics](guides/analytics/index.md) : Mesures de performance, détection d'anomalies et clusters.
+*   [What-If Engine](guides/what-if-engine/index.md) : Simulations de scénarios alternatifs.
+*   [Propagation Engine](guides/propagation-engine/index.md) : Diffusion d'événements ou phénomènes sur le réseau.
+*   [Synthèse & Exports](guides/export-and-summary/index.md) : Rapports, exports PDF/PNG et résumés.
+*   [Mode Classroom](guides/classroom-mode/index.md) : Environnement pédagogique collaboratif en temps réel.
+*   [StoryPin](guides/storypin/index.md) : Narration immersive et repères historiques.
 
 ---
 

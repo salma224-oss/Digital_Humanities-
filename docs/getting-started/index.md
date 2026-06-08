@@ -33,4 +33,5 @@ flowchart LR
 
 - [Installation complète](installation.md)
 - [Première analyse pas à pas](first-analysis.md)
+- [Guide complet des onglets](../guides/index.md)
 - [Scénarios académiques](../demos/academic-scenarios/index.md)
