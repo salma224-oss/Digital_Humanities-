@@ -1,9 +1,5 @@
 # Résultats & Pipeline NLP
 
-<p align="center">
-  <img src="images/01_ner_results.svg" alt="NER results" width="700">
-</p>
-
 Le pipeline NLP (Natural Language Processing) constitue le moteur sémantique de **Temporal Atlas**. Il convertit un texte brut historique en entités structurées (personnes, lieux, dates, organisations, événements) et extrait leurs relations pour construire un graphe de connaissances.
 
 ---
@@ -20,7 +16,7 @@ flowchart TD
     end
 
     subgraph Prétraitement
-        OCR[Nettoyage OCR]
+        OCR[Nettoyage OCR & Corrections Regex]
         ROM[Normalisation des chiffres romains]
     end
 
@@ -56,29 +52,36 @@ flowchart TD
 * **Pour automatiser l'analyse de corpus** : Évite la fastidieuse extraction manuelle des personnages et de la chronologie.
 
 ### Comment ça fonctionne (Étapes)
-1. **Sélectionner la source** : Choisir entre la saisie directe de **Texte** ou l'import de fichier **PDF** dans le panneau latéral gauche.
-2. **Qualifier le document** : Préciser le type de document (Cours, Article, Chapitre, Résumé) pour optimiser les insights générés.
+1. **Sélectionner la source** : Choisir entre la saisie directe de **Texte** ou l'import de fichier **PDF** (avec extraction côté client via `pdfjs-dist` ou serveur pour DOCX/PPTX) dans le panneau de gauche.
+2. **Qualifier le document** : Préciser le type de document (Cours, Article, Chapitre, Résumé) pour optimiser les résumés générés.
 3. **Configurer la langue** : Choisir la langue (Français, Anglais ou Auto-détection).
-4. **Lancer l'analyse** : Cliquer sur **Analyser le texte**. Le système affiche un indicateur de chargement pendant le traitement sémantique.
-5. **Consulter l'onglet Résultats** : Une fois l'analyse terminée, la vue structurée affiche la liste des entités triées par type avec un lien direct vers leur contexte dans le texte d'origine.
+4. **Lancer l'analyse** : Cliquer sur **Analyser le texte**. Le système affiche un indicateur de chargement pendant le traitement.
+5. **Consulter et éditer l'onglet Résultats** : 
+   * La vue affiche les entités triées par type avec un lien direct vers leur passage source.
+   * **Édition manuelle** : L'utilisateur peut ajouter, modifier ou supprimer manuellement des entités et relations directement depuis l'interface (avec un badge orange "Manuel").
 
 ### Schéma du Flux Utilisateur
 ```mermaid
 sequenceDiagram
     actor U as Utilisateur
-    participant F as Frontend (React)
+    participant F as Frontend (React / Zustand)
     participant B as Backend NLP (FastAPI)
     participant G as Nominatim (Géocodage)
 
     U->>F: Soumet le texte + choix langue/type
     F->>B: POST /api/v1/process {text, options}
-    Note over B: Étape 1 : Inférence NER (XLM-RoBERTa)
-    Note over B: Étape 2 : Extraction de relations (REBEL)
-    B->>G: Étape 3 : Requête coordonnées pour entités LOC
+    Note over B: Étape 1 : Nettoyage OCR (ex: correction Mehmed II)
+    Note over B: Étape 2 : Inférence NER (XLM-RoBERTa + Fallback Regex Dates)
+    Note over B: Étape 3 : Filtrage par seuils (LOC=0.52, PER/ORG/EVT=0.62)
+    Note over B: Étape 4 : Extraction de relations (REBEL)
+    B->>G: Étape 5 : Requête coordonnées pour entités LOC
     G-->>B: Retourne Latitude / Longitude
-    Note over B: Étape 4 : Construction du graphe
+    Note over B: Étape 6 : Construction du graphe
     B-->>F: Réponse JSON (entities, relations, processingTime)
-    F->>U: Affiche l'onglet "Résultats" + active les autres visualisations
+    F->>U: Affiche l'onglet "Résultats"
+    U->>F: Corrige/Ajoute manuellement une entité/relation
+    F->>F: Met à jour le store Zustand (addEntity, updateRelation, etc.) + badge Manuel
+    F->>U: Actualise instantanément toutes les vues (Carte, Graphe, etc.)
 ```
 
 ---
@@ -86,16 +89,26 @@ sequenceDiagram
 ## Spécifications Techniques
 
 ### Endpoints
-* `POST /api/v1/process` : Point d'entrée principal du pipeline.
-* `POST /api/v1/extract` : Extraction côté serveur pour formats complexes (DOCX, PPTX, PDF).
+* `POST /api/v1/process` : Point d'entrée principal du pipeline NLP.
+* `POST /api/v1/extract` : Extraction de texte côté serveur pour formats complexes (DOCX, PPTX).
+
+### Algorithmes & Améliorations NLP Récentes
+Le pipeline a été optimisé avec des règles expertes pour corriger les limites classiques des modèles de Deep Learning :
+* **Nettoyage OCR avancé** : Correction automatique des erreurs de transcription fréquentes (par exemple, fusion/correction automatique de noms comme *Mehmed II* ou *Mehmet II*).
+* **Seuils de confiance adaptatifs** : Pour maximiser le rappel sans introduire de bruit, des seuils de confiance différents sont appliqués :
+  * `LOC` (Lieux) : Seuil abaissé à **0.52** pour capturer des petites villes historiques.
+  * `PER` / `ORG` / `EVT` : Seuil maintenu à **0.62** pour filtrer les faux positifs.
+* **Moteur de Fallback de dates** : Un analyseur par expressions régulières (Regex) complète le modèle NER pour garantir la capture de toutes les formes de dates en français (*ex: 15 août 1769, IVe siècle*).
 
 ### Composants & Technologies
 | Étape | Service | Technologie |
 | :--- | :--- | :--- |
-| **NER** | `ner_service.py` | XLM-RoBERTa (fine-tuné sur HIPE-2022 / OntoNotes / MultiNERD) |
-| **Relations** | `relation_service.py` | Modèle REBEL (seq2seq) + Patterns regex FR/EN |
+| **Prétraitement** | `ner_service.py` | Nettoyage OCR par Regex, normalisation des chiffres romains |
+| **NER** | `ner_service.py` | XLM-RoBERTa (fine-tuné) + Fallback Regex Dates FR |
+| **Relations** | `relation_service.py` | Modèle REBEL (seq2seq) + Patterns sémantiques |
 | **Géocodage** | `geocoding_service.py` | Nominatim (OpenStreetMap) avec cache SQLite local |
 | **Graphe** | `graph_service.py` | Neo4j (production) ou Fallback en mémoire |
+| **Store Frontend** | `store/index.ts` | Zustand (méthodes `addEntity`, `removeEntity`, `updateEntity`, `addRelation`, `removeRelation`, `updateRelation`) |
 
 ### Types d'Entités Classées
 * `PER` : Personnage historique (ex: *Napoléon Bonaparte*)
@@ -108,3 +121,6 @@ sequenceDiagram
 * [ner_service.py](file:///c:/Users/hp/Desktop/PFE/temporal-atlas/backend-nlp/app/services/ner_service.py)
 * [relation_service.py](file:///c:/Users/hp/Desktop/PFE/temporal-atlas/backend-nlp/app/services/relation_service.py)
 * [process.py (router)](file:///c:/Users/hp/Desktop/PFE/temporal-atlas/backend-nlp/app/routers/process.py)
+* [store/index.ts](file:///c:/Users/hp/Desktop/PFE/temporal-atlas/frontend/src/store/index.ts)
+* [ResultsPanel.tsx](file:///c:/Users/hp/Desktop/PFE/temporal-atlas/frontend/src/components/ResultsPanel.tsx)
+
