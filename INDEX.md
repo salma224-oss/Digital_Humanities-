@@ -1,4 +1,4 @@
-# 📑 INDEX ANALYTIQUE — Temporal Atlas
+# INDEX ANALYTIQUE — Temporal Atlas
 
 **Exploration historique automatisée : extraction d'entités, cartographie, chronologie et réseau de connaissances**
 
@@ -8,7 +8,7 @@
 
 ---
 
-## 🎯 Vue d'ensemble du projet
+## Vue d'ensemble du projet
 
 **Temporal Atlas** est une plateforme d'analyse textuelle appliquée aux sciences humaines qui automate l'extraction d'entités historiques, la construction d'un graphe sémantique et la visualisation pédagogique interactives.
 
@@ -21,18 +21,18 @@
 
 ---
 
-## 📊 Analyse structurelle du code
+## Analyse structurelle du code
 
-### 1. **Architecture générale** (Limite: 60 chunks)
+### 1. Architecture générale (Limite: 60 chunks)
 
 ```
 temporal-atlas/
-├── backend-nlp/          [2,541 MB · 48,919 fichiers]  ⚠️ Limite: 150-200 chunks
-├── backend-api/          [85 MB · 14,913 fichiers]     ✅ Limite: 50-60 chunks
-├── frontend/             [433 MB · 21,643 fichiers]    ⚠️ Limite: 100-110 chunks
-├── database/             [0.03 MB · 4 fichiers]        ✅ Limite: 1 chunk
-├── docs/                 [0.66 MB · 60 fichiers]       ✅ Limite: 6-7 chunks
-└── [Fichiers config]     [.env, docker-compose.yml]    ✅ Limite: 2 chunks
+├── backend-nlp/          [2,541 MB · 48,919 fichiers]  [Limite: 150-200 chunks]
+├── backend-api/          [85 MB · 14,913 fichiers]     [Limite: 50-60 chunks]
+├── frontend/             [433 MB · 21,643 fichiers]    [Limite: 100-110 chunks]
+├── database/             [0.03 MB · 4 fichiers]        [Limite: 1 chunk]
+├── docs/                 [0.66 MB · 60 fichiers]       [Limite: 6-7 chunks]
+└── [Fichiers config]     [.env, docker-compose.yml]    [Limite: 2 chunks]
 ```
 
 **Taille totale**: 3,060 MB | **Fichiers**: 85,551  
@@ -40,9 +40,9 @@ temporal-atlas/
 
 ---
 
-## 📚 Composants par découpage
+## Composants par découpage
 
-### **A. Backend NLP** (Python · FastAPI)
+### A. Backend NLP (Python · FastAPI)
 **Taille**: 2,541 MB | **Fichiers source Python**: 16,273  
 **Découpage recommandé**: **150-160 chunks** (~1600 caractères/chunk)
 
@@ -50,18 +50,18 @@ temporal-atlas/
 
 | Module | Chemin | Taille | Chunks | Priorité |
 |--------|--------|--------|--------|----------|
-| Pipeline NER | `backend-nlp/app/nlp/ner.py` | 45 KB | 2-3 | 🔴 Critique |
-| Date Parser | `backend-nlp/app/nlp/date_parser.py` | 28 KB | 2 | 🔴 Critique |
-| Entity Linking | `backend-nlp/app/nlp/entity_linking.py` | 38 KB | 2-3 | 🟠 Important |
-| Relation Extraction | `backend-nlp/app/nlp/relations.py` | 52 KB | 3-4 | 🟠 Important |
-| Model Loader | `backend-nlp/app/nlp/model_loader.py` | 18 KB | 1-2 | 🟡 Utile |
-| Main App | `backend-nlp/app/main.py` | 12 KB | 1 | 🟡 Utile |
+| Pipeline NER | `backend-nlp/app/nlp/ner.py` | 45 KB | 2-3 | CRITIQUE |
+| Date Parser | `backend-nlp/app/nlp/date_parser.py` | 28 KB | 2 | CRITIQUE |
+| Entity Linking | `backend-nlp/app/nlp/entity_linking.py` | 38 KB | 2-3 | IMPORTANT |
+| Relation Extraction | `backend-nlp/app/nlp/relations.py` | 52 KB | 3-4 | IMPORTANT |
+| Model Loader | `backend-nlp/app/nlp/model_loader.py` | 18 KB | 1-2 | UTILE |
+| Main App | `backend-nlp/app/main.py` | 12 KB | 1 | UTILE |
 
 **À exclure**: `.safetensors` (1,058 MB · binaire), `.pyc` (324 MB · bytecode)
 
 ---
 
-### **B. Backend API** (Node.js · Express)
+### B. Backend API (Node.js · Express)
 **Taille**: 85 MB | **Fichiers TypeScript**: 5,306  
 **Découpage recommandé**: **50-60 chunks**
 
@@ -69,18 +69,18 @@ temporal-atlas/
 
 | Module | Chemin | Fichiers | Chunks | Priorité |
 |--------|--------|----------|--------|----------|
-| Controllers | `backend-api/src/controllers/` | 12 | 4-5 | 🔴 Critique |
-| Middleware Auth | `backend-api/src/middleware/auth.ts` | 1 | 2 | 🔴 Critique |
-| Routes | `backend-api/src/routes/` | 8 | 3-4 | 🟠 Important |
-| Services | `backend-api/src/services/` | 15 | 5-6 | 🟠 Important |
-| Models | `backend-api/src/models/` | 10 | 3 | 🟡 Utile |
-| Config | `backend-api/config/` | 6 | 2 | 🟡 Utile |
+| Controllers | `backend-api/src/controllers/` | 12 | 4-5 | CRITIQUE |
+| Middleware Auth | `backend-api/src/middleware/auth.ts` | 1 | 2 | CRITIQUE |
+| Routes | `backend-api/src/routes/` | 8 | 3-4 | IMPORTANT |
+| Services | `backend-api/src/services/` | 15 | 5-6 | IMPORTANT |
+| Models | `backend-api/src/models/` | 10 | 3 | UTILE |
+| Config | `backend-api/config/` | 6 | 2 | UTILE |
 
 **À exclure**: `.map` (202 MB · source maps), `node_modules/`
 
 ---
 
-### **C. Frontend** (React · TypeScript)
+### C. Frontend (React · TypeScript)
 **Taille**: 433 MB | **Fichiers TypeScript + JavaScript**: 23,604  
 **Découpage recommandé**: **100-110 chunks**
 
@@ -88,57 +88,57 @@ temporal-atlas/
 
 | Composant | Chemin | Fichiers | Chunks | Priorité |
 |-----------|--------|----------|--------|----------|
-| Pages principales | `frontend/src/pages/` | 15 | 6-8 | 🔴 Critique |
-| Components UI | `frontend/src/components/` | 45 | 15-20 | 🟠 Important |
-| Hooks React | `frontend/src/hooks/` | 12 | 4-5 | 🟠 Important |
-| State Management | `frontend/src/store/` | 8 | 3-4 | 🟡 Utile |
-| Utils & Types | `frontend/src/utils/` | 20 | 5-6 | 🟡 Utile |
-| Styles | `frontend/src/styles/` | 30 | 5-8 | 🟡 Utile |
+| Pages principales | `frontend/src/pages/` | 15 | 6-8 | CRITIQUE |
+| Components UI | `frontend/src/components/` | 45 | 15-20 | IMPORTANT |
+| Hooks React | `frontend/src/hooks/` | 12 | 4-5 | IMPORTANT |
+| State Management | `frontend/src/store/` | 8 | 3-4 | UTILE |
+| Utils & Types | `frontend/src/utils/` | 20 | 5-6 | UTILE |
+| Styles | `frontend/src/styles/` | 30 | 5-8 | UTILE |
 
 ---
 
-### **D. Documentation** (Markdown)
+### D. Documentation (Markdown)
 **Taille**: 0.66 MB | **Fichiers**: 60  
-**Découpage recommandé**: **6-7 chunks** ✅ **Analysable en totalité**
+**Découpage recommandé**: **6-7 chunks** [Analysable en totalité]
 
 #### Chapitres doc
 
 | Document | Chemin | Chunks | Accès |
 |----------|--------|--------|--------|
-| Getting Started | `docs/getting-started/index.md` | 1 | 📖 Fondateur |
-| Architecture System | `docs/architecture/index.md` | 2-3 | 📖 Core |
-| NLP Pipeline Guide | `docs/guides/nlp-pipeline/index.md` | 1-2 | 📖 Technique |
-| Geospatial Mapping | `docs/guides/geospatial-mapping/index.md` | 1 | 📖 Technique |
-| Knowledge Graph | `docs/guides/knowledge-graph/index.md` | 1 | 📖 Technique |
-| Classroom Mode | `docs/guides/classroom-mode/index.md` | 1 | 📖 Pédago |
-| Export & Summary | `docs/guides/export-and-summary/index.md` | 1 | 📖 Fonctionnel |
+| Getting Started | `docs/getting-started/index.md` | 1 | Fondateur |
+| Architecture System | `docs/architecture/index.md` | 2-3 | Core |
+| NLP Pipeline Guide | `docs/guides/nlp-pipeline/index.md` | 1-2 | Technique |
+| Geospatial Mapping | `docs/guides/geospatial-mapping/index.md` | 1 | Technique |
+| Knowledge Graph | `docs/guides/knowledge-graph/index.md` | 1 | Technique |
+| Classroom Mode | `docs/guides/classroom-mode/index.md` | 1 | Pédago |
+| Export & Summary | `docs/guides/export-and-summary/index.md` | 1 | Fonctionnel |
 
 ---
 
-## 🔬 Types de fichiers — Stratégie d'analyse
+## Types de fichiers — Stratégie d'analyse
 
-### **✅ Fichiers à analyser**
+### Fichiers à analyser
 
 | Type | Quantité | Taille | Pertinence | Chunks estimés |
 |------|----------|--------|-----------|-----------------|
-| `.ts` (TypeScript) | 5,306 | 26 MB | ⭐⭐⭐⭐⭐ Très haute | 16-18 |
-| `.py` (Python) | 16,273 | 245 MB | ⭐⭐⭐⭐⭐ Très haute | 150-160 |
-| `.js` (JavaScript) | 17,976 | 166 MB | ⭐⭐⭐⭐ Haute | 100-110 |
-| `.json` (Config) | 1,542 | 27 MB | ⭐⭐⭐ Moyenne | 17 |
-| `.md` (Documentation) | 1,479 | 10 MB | ⭐⭐⭐ Moyenne | 6-7 |
-| `.mjs` (Modules ES) | 1,628 | 28 MB | ⭐⭐ Basse | 15 |
+| `.ts` (TypeScript) | 5,306 | 26 MB | Très haute | 16-18 |
+| `.py` (Python) | 16,273 | 245 MB | Très haute | 150-160 |
+| `.js` (JavaScript) | 17,976 | 166 MB | Haute | 100-110 |
+| `.json` (Config) | 1,542 | 27 MB | Moyenne | 17 |
+| `.md` (Documentation) | 1,479 | 10 MB | Moyenne | 6-7 |
+| `.mjs` (Modules ES) | 1,628 | 28 MB | Basse | 15 |
 
 **Total analysable**: **~330 chunks** (sur 3,060 MB)
 
-### **⚠️ Fichiers à analyser sélectivement**
+### Fichiers à analyser sélectivement
 
 | Type | Quantité | Taille | Raison | Action |
 |------|----------|--------|--------|--------|
-| `.map` (Source maps) | 4,635 | 202 MB | Debug métadata | ⏭️ Ignorer |
-| `.dll` (Librairies) | 28 | 425 MB | Code compilé | ⏭️ Ignorer |
-| `.pyd` (Extension natives) | 622 | 231 MB | Binaires Python | ⏭️ Ignorer |
+| `.map` (Source maps) | 4,635 | 202 MB | Debug métadata | Ignorer |
+| `.dll` (Librairies) | 28 | 425 MB | Code compilé | Ignorer |
+| `.pyd` (Extension natives) | 622 | 231 MB | Binaires Python | Ignorer |
 
-### **❌ Fichiers à exclure**
+### Fichiers à exclure
 
 | Type | Quantité | Taille | Raison |
 |------|----------|--------|--------|
@@ -148,35 +148,35 @@ temporal-atlas/
 
 ---
 
-## 🗂️ Hiérarchie pédagogique recommandée
+## Hiérarchie pédagogique recommandée
 
 Pour une compréhension progressive du projet, analyser dans cet ordre:
 
-### **Phase 1: Fondations** (2 sessions)
+### Phase 1: Fondations (2 sessions)
 1. `README.md` — Vue d'ensemble
 2. `docs/getting-started/index.md` — Installation
 3. `docs/architecture/index.md` — Design système
 4. **Résultat**: Compréhension du scope et de l'architecture
 
-### **Phase 2: Pipeline NLP** (4 sessions)
+### Phase 2: Pipeline NLP (4 sessions)
 5. `backend-nlp/app/nlp/ner.py` — Extraction d'entités
 6. `backend-nlp/app/nlp/date_parser.py` — Parsage de dates
 7. `backend-nlp/app/nlp/relations.py` — Extraction de relations
 8. `backend-nlp/app/main.py` — Orchestration
 9. **Résultat**: Maîtrise du traitement NLP
 
-### **Phase 3: Backend API** (2 sessions)
+### Phase 3: Backend API (2 sessions)
 10. `backend-api/src/models/` — Modèles de données
 11. `backend-api/src/controllers/` — Endpoints
 12. **Résultat**: Compréhension de l'API
 
-### **Phase 4: Frontend** (3 sessions)
+### Phase 4: Frontend (3 sessions)
 13. `frontend/src/pages/` — Pages principales
 14. `frontend/src/components/` — Composants UI
 15. `frontend/src/hooks/` — Logique réactive
 16. **Résultat**: Compréhension de l'interface
 
-### **Phase 5: Intégration** (2 sessions)
+### Phase 5: Intégration (2 sessions)
 17. `docs/guides/` — Guides spécialisés (NLP, Geospatial, etc.)
 18. `docker-compose.yml` — Orchestration
 
@@ -184,58 +184,58 @@ Pour une compréhension progressive du projet, analyser dans cet ordre:
 
 ---
 
-## 📈 Capacités d'analyse par limite de tokens
+## Capacités d'analyse par limite de tokens
 
-### **Limite Standard (2K tokens · 8 KB)**
-✅ **Analysable sans découpage**:
+### Limite Standard (2K tokens · 8 KB)
+[OK] **Analysable sans découpage**:
 - `docs/` (documentation complète)
 - `database/` (schémas)
 - `backend-api/src/models/` (modèles)
 
-### **Limite Medium (8K tokens · 32 KB)**
-✅ **Analysable par section**:
+### Limite Medium (8K tokens · 32 KB)
+[OK] **Analysable par section**:
 - `backend-nlp/app/nlp/` (1 module à la fois)
 - `frontend/src/pages/` (1 page à la fois)
 
-### **Limite Large (128K tokens · 512 KB)**
-⚠️ **Analysable par composant**:
+### Limite Large (128K tokens · 512 KB)
+[ATTENTION] **Analysable par composant**:
 - Tout le `backend-api/`
 - Tous les `frontend/src/components/`
 - Backend NLP complet (avec bonne gestion de contexte)
 
-### **Au-delà (512K+ tokens)**
-❌ **Non pratique sans décomposition**:
+### Au-delà (512K+ tokens)
+[NON] **Non pratique sans décomposition**:
 - Projet entier
 - `node_modules/` (exclure toujours)
 - Dépendances compilées
 
 ---
 
-## 🎓 Cas d'usage académiques
+## Cas d'usage académiques
 
-### **1. Analyse d'Architecture Système**
+### 1. Analyse d'Architecture Système
 **Fichiers clés**: `docs/architecture/`, `docker-compose.yml`, `backend-api/src/`  
 **Chunks requis**: 15-20 | **Durée**: 1-2 sessions
 
-### **2. Étude du Pipeline NLP**
+### 2. Étude du Pipeline NLP
 **Fichiers clés**: `backend-nlp/app/nlp/`, `backend-nlp/app/main.py`  
 **Chunks requis**: 30-40 | **Durée**: 2-3 sessions
 
-### **3. Compréhension du Knowledge Graph**
+### 3. Compréhension du Knowledge Graph
 **Fichiers clés**: `backend-nlp/app/nlp/relations.py`, `docs/guides/knowledge-graph/`  
 **Chunks requis**: 10-15 | **Durée**: 1-2 sessions
 
-### **4. Apprentissage du Frontend React**
+### 4. Apprentissage du Frontend React
 **Fichiers clés**: `frontend/src/pages/`, `frontend/src/components/`, `frontend/src/hooks/`  
 **Chunks requis**: 40-50 | **Durée**: 3-4 sessions
 
-### **5. Déploiement Docker**
+### 5. Déploiement Docker
 **Fichiers clés**: `docker-compose.yml`, `backend-*/Dockerfile`, `frontend/Dockerfile`  
 **Chunks requis**: 5-8 | **Durée**: 1 session
 
 ---
 
-## 🔧 Configuration technique
+## Configuration technique
 
 | Composant | Stack | Version | Limite analyse |
 |-----------|-------|---------|-----------------|
@@ -247,7 +247,7 @@ Pour une compréhension progressive du projet, analyser dans cet ordre:
 
 ---
 
-## 📋 Checklist d'analyse progressif
+## Checklist d'analyse progressif
 
 - [ ] **Semaine 1**: Lire README + Architecture (7 chunks)
 - [ ] **Semaine 2**: Analyser Backend NLP — Modules clés (50-60 chunks)
@@ -260,7 +260,7 @@ Pour une compréhension progressive du projet, analyser dans cet ordre:
 
 ---
 
-## 🚀 Points d'entrée recommandés
+## Points d'entrée recommandés
 
 ```bash
 # 1. Commencer par la doc
@@ -279,7 +279,7 @@ cd ../frontend && ls -la src/pages/
 
 ---
 
-## 📞 Contact & Support
+## Contact & Support
 
 - **Auteur**: Salma Oulkiass | salmaoulk18@gmail.com
 - **Encadrant**: SALAH EDDINE ESSEBBAR
@@ -290,4 +290,3 @@ cd ../frontend && ls -la src/pages/
 
 **Temporal Atlas — Plateforme d'analyse historique pour les Humanités Numériques**  
 *Projet de Fin d'Études · Université Mohammed V · 2025–2026*
-

@@ -20,7 +20,7 @@ flowchart TD
         ROM[Normalisation des chiffres romains]
     end
 
-    subgraph Pipeline FastAPI [/api/v1/process]
+    subgraph Pipeline["FastAPI - api/v1/process"]
         NER[Extraction d'Entités Named Entity Recognition]
         REG[Fallback Regex pour Dates FR]
         REL[Extraction de Relations REBEL]

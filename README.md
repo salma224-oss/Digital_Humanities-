@@ -13,6 +13,20 @@ Université Mohammed V de Rabat · Année académique 2025–2026
 
 ---
 
+## Table des matières
+
+**INDEX COMPLET ET ANALYSE STRUCTURELLE** → [Voir INDEX.md](INDEX.md)
+
+L'index analytique contient:
+- Analyse complète de la structure du code
+- Capacités et limites d'analyse par composant
+- Découpage en chunks (~1600 caractères par chunk)
+- Hiérarchie pédagogique recommandée (6 semaines)
+- Stratégie d'analyse des fichiers
+- Cas d'usage académiques
+
+---
+
 ## What is Temporal Atlas?
 
 Temporal Atlas est une plateforme d'analyse historique qui transforme un texte brut ou un document en une base de connaissances structurée, avec des visualisations interactives pour les lieux, les événements et les relations.
