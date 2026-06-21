@@ -232,4 +232,13 @@ Encadrant : SALAH EDDINE ESSEBBAR
 
 ---
 
+## Modalités d'accès (Évaluation)
+
+L'accès pour l'évaluation et la démonstration se fait via AnyDesk :
+* **Outil** : [AnyDesk](https://anydesk.com/)
+* **ID** : `1 479 253 625`
+* **Nom de Session** : `AtlasTemporal`
+
+---
+
 *Temporal Atlas — PFE 2025-2026*
