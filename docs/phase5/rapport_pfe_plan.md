@@ -57,7 +57,6 @@
 ### 2.2 Modèles de langage multilingues
 | Modèle | Architecture | Langues | F1 NER |
 |--------|-------------|---------|--------|
-| CamemBERT | BERT (fr) | FR | 0.89 |
 | mBERT | BERT (multi) | 104 | 0.78 |
 | **XLM-RoBERTa** | RoBERTa (multi) | **100** | **0.83** |
 | GLiNER | NER zéro-shot | Multi | 0.71 |

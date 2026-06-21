@@ -1,8 +1,7 @@
 # Knowledge Graph Historique
 
-<p align="center">
-  <img src="images/03_knowledge_graph.svg" alt="Knowledge graph" width="700">
-</p>
+![Knowledge graph](images/03_knowledge_graph.svg)
+
 
 Le **Knowledge Graph** (graphe de connaissances) de **Temporal Atlas** permet de modéliser visuellement les interactions sémantiques entre les différentes entités identifiées dans un document historique.
 

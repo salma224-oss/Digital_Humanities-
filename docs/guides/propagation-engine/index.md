@@ -1,5 +1,7 @@
 # Moteur de Propagation (Modèle SIR)
 
+![Moteur de Propagation](images/05_propagation.svg)
+
 Le moteur de **Propagation** de **Temporal Atlas** est un simulateur de diffusion réseau permettant de modéliser comment une idée, une influence géopolitique, ou une épidémie (ex: *la peste noire*) se propage à travers les nœuds connectés de votre document historique.
 
 ---

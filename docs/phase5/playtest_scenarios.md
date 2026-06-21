@@ -19,7 +19,14 @@ Préparation d'un cours sur les croisades pour des élèves de Terminale.
 ### Texte de test
 
 ```
-QUELLL
+La première croisade fut proclamée par le pape Urbain II au concile de Clermont
+en novembre 1095. Les croisés partirent de Constantinople en 1096 et prirent
+Jérusalem le 15 juillet 1099 après un siège de cinq semaines. Godefroy de Bouillon
+fut élu premier souverain du nouveau royaume de Jérusalem. Saladin, sultan
+d'Égypte et de Syrie, reconquit Jérusalem en 1187 après la bataille de Hattin.
+La troisième croisade, menée par Richard Cœur de Lion, Philippe II Auguste
+et Frédéric Barberousse, tenta sans succès de reprendre la ville sainte.
+Le traité de Jaffa en 1192 accorda aux chrétiens l'accès aux lieux saints.
 ```
 
 ### Tâches demandées au testeur

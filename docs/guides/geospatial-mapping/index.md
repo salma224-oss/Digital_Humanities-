@@ -1,8 +1,7 @@
 # Carte & Visualisation Spatiale
 
-<p align="center">
-  <img src="images/02_map_timeline.svg" alt="Map and timeline" width="700">
-</p>
+![Map and timeline](images/02_map_timeline.svg)
+
 
 La carte interactive de **Temporal Atlas** permet de spatialiser les entités de localisation (`LOC`) extraites du texte d'origine, en affichant l'évolution du récit à travers le temps et l'espace.
 

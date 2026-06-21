@@ -1,5 +1,7 @@
 # Résultats & Pipeline NLP
 
+![Résultats & Pipeline NLP](images/01_ner_results.svg)
+
 Le pipeline NLP (Natural Language Processing) constitue le moteur sémantique de **Temporal Atlas**. Il convertit un texte brut historique en entités structurées (personnes, lieux, dates, organisations, événements) et extrait leurs relations pour construire un graphe de connaissances.
 
 ---

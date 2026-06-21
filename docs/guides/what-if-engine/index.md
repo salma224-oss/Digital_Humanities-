@@ -1,8 +1,7 @@
 # Moteur What-If (Simulations Contrefactuelles)
 
-<p align="center">
-  <img src="images/04_whatif_panel.svg" alt="What-If panel" width="700">
-</p>
+![What-If panel](images/04_whatif_panel.svg)
+
 
 Le moteur **What-If** (Et si...) de **Temporal Atlas** est un outil de simulation contrefactuelle permettant aux enseignants et étudiants de formuler des hypothèses historiques alternatives et d'analyser leurs conséquences probables à partir du contexte extrait du graphe.
 

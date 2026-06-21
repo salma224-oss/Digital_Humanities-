@@ -1,8 +1,7 @@
 # Mode Classroom (Environnement Pédagogique)
 
-<p align="center">
-  <img src="images/06_classroom.svg" alt="Classroom mode" width="700">
-</p>
+![Classroom mode](images/06_classroom.svg)
+
 
 Le **mode Classroom** (classe virtuelle) de **Temporal Atlas** offre un espace collaboratif en temps réel où un enseignant (Professeur) pilote l'analyse de textes historiques et diffuse les visualisations sur les écrans de ses élèves (Étudiants).
 

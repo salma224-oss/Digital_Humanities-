@@ -57,3 +57,36 @@ async def test_delete_session_fallback(graph: GraphService):
     sid = "to_delete"
     await graph.create_session(sid, "Temp")
     assert await graph.delete_session(sid) is True
+
+
+@pytest.mark.asyncio
+async def test_fallback_entites_sans_coordonnees(graph: GraphService):
+    """Les entités sans coordonnées GPS sont stockées sans erreur en fallback."""
+    sid = "session_nogeo"
+    await graph.create_session(sid, "Test coordonnées manquantes")
+
+    entity = Entity(
+        id=f"{sid}_entity_napo",
+        name="Napoléon",
+        type=EntityType.PER,
+        confidence=0.95,
+        startPos=0,
+        endPos=8,
+    )
+    assert await graph.add_entity(entity) is True
+
+    entity2 = Entity(
+        id=f"{sid}_entity_france",
+        name="France",
+        type=EntityType.LOC,
+        confidence=0.9,
+        startPos=20,
+        endPos=26,
+    )
+    assert await graph.add_entity(entity2) is True
+
+    kg = await graph.get_graph(sid)
+    assert len(kg.nodes) == 2
+    for node in kg.nodes:
+        assert node.properties.get("latitude") is None
+        assert node.properties.get("longitude") is None

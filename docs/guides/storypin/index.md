@@ -1,5 +1,7 @@
 # StoryPin (Narration Spatiale)
 
+![StoryPin](images/07_storypin.svg)
+
 La fonctionnalité **StoryPin** de **Temporal Atlas** permet de générer des micro-narrations immersives à la première personne à partir de n'importe quel lieu géographique présent sur la carte.
 
 ---
