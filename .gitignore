@@ -105,8 +105,10 @@ ollama/
 # ===========================================
 # EXPORTS & UPLOADS
 # ===========================================
-exports/
-uploads/
+exports/*
+!exports/.gitkeep
+uploads/*
+!uploads/.gitkeep
 *.pdf
 *.png
 *.jpg
