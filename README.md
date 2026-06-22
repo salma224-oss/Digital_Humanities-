@@ -224,7 +224,7 @@ temporal-atlas/
 ## Auteur
 
 **Salma Oulkiass**  
-Etudiante en Industrial Engineering | AI & Data Science  
+Etudiante en Industrial Engineering | AI & Data Science a ENSAM 
 Université Mohammed V de Rabat  
 Contact : salmaoulk18@gmail.com
 
