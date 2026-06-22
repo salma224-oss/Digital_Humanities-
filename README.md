@@ -230,16 +230,6 @@ Contact : salmaoulk18@gmail.com
 
 Encadrant : SALAH EDDINE ESSEBBAR
 
----
-
-## Modalités d'accès (Évaluation)
-
-L'accès pour l'évaluation et la démonstration se fait via AnyDesk :
-* **Outil** : [AnyDesk](https://anydesk.com/)
-* **ID** : `1 479 253 625`
-* **Nom de Session** : `AtlasTemporal`
-* **Mot de passe de session** : `AtlasTemporal`
-* **Mot de passe AnyDesk** : `salah@@88`
 
 ---
 
